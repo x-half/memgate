@@ -29,7 +29,7 @@
     { "name": "RL_INIT", "namespace_id": "47104", "simple": { "limit": 30, "period": 60 } }
   ],
   "vars": {
-    "PUBLIC_URL": "https://memgate.half-snow-3.workers.dev",
+    "PUBLIC_URL": "https://mem.halfxai.com",
     "REPO_URL": "https://github.com/x-half/memgate"
   }
 }

@@ -196,6 +196,12 @@ export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     if (!env.PUBLIC_URL) return new Response('PUBLIC_URL is not configured', { status: 500 });
     const url = new URL(request.url);
+    // Legacy *.workers.dev host: send browsers and OAuth discovery to the canonical domain.
+    // /mcp keeps answering there so existing bearer-token configs don't break.
+    const canonical = new URL(env.PUBLIC_URL);
+    if (url.hostname.endsWith('.workers.dev') && url.hostname !== canonical.hostname && !url.pathname.startsWith('/mcp') && (request.method === 'GET' || request.method === 'HEAD')) {
+      return Response.redirect(`${canonical.origin}${url.pathname}${url.search}`, 301);
+    }
     if (url.pathname === '/.well-known/oauth-protected-resource' && (request.method === 'GET' || request.method === 'HEAD')) {
       // Root-level protected resource metadata for clients that probe the origin (RFC 9728 §3);
       // the provider itself serves the path-specific /.well-known/oauth-protected-resource/mcp.

@@ -1,5 +1,5 @@
 export const VERSION = '0.1.0';
-export const DEFAULT_URL = 'https://memgate.half-snow-3.workers.dev/mcp';
+export const DEFAULT_URL = 'https://mem.halfxai.com/mcp';
 
 export interface CliConfig {
   url: string;
