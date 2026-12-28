@@ -53,11 +53,22 @@ export function csrfRefusal(c: Context<AppEnv>): string | null {
   return null;
 }
 
-/** Only same-site relative paths may be used as post-login destinations. */
+/**
+ * Only same-site relative paths may be used as post-login destinations. Rejects any control
+ * character (browsers strip TAB/CR/LF while parsing, so "/\t/evil.com" would become
+ * "//evil.com"), backslashes, scheme-relative "//" and anything that resolves off-origin.
+ */
 export function safeNext(next: string | undefined | null, fallback = '/dashboard'): string {
   if (!next || typeof next !== 'string') return fallback;
-  if (!next.startsWith('/') || next.startsWith('//') || next.startsWith('/\\') || /[\r\n]/.test(next)) return fallback;
   if (next.length > 2048) return fallback;
+  // eslint-disable-next-line no-control-regex
+  if (!next.startsWith('/') || next.startsWith('//') || /[\u0000-\u001F\u007F-\u009F\\]/.test(next)) return fallback;
+  try {
+    const base = 'https://memgate.invalid';
+    if (new URL(next, base).origin !== base) return fallback;
+  } catch {
+    return fallback;
+  }
   return next;
 }
 

@@ -5,7 +5,7 @@
  */
 import { generateAgentToken, hashToken, newId, randomBase62, sha256Hex } from './lib/crypto';
 import { LIMITS } from './lib/limits';
-import { planSearch } from './lib/search';
+import { planSearch, quoteFtsTerm } from './lib/search';
 import type { UpsertInput } from './lib/validation';
 
 export class RepoError extends Error {
@@ -99,80 +99,110 @@ export class MemoryRepo {
   }
 
   async countActive(): Promise<number> {
+    return (await this.usage()).active;
+  }
+
+  /** Trigger-maintained counters (one primary-key read). */
+  async usage(): Promise<Usage> {
     const r = await this.db
-      .prepare(`SELECT COUNT(*) AS n FROM memories WHERE user_id = ? AND status = 'active'`)
+      .prepare(`SELECT memories, active, bytes, audit FROM user_usage WHERE user_id = ?`)
       .bind(this.userId)
-      .first<{ n: number }>();
-    return r?.n ?? 0;
+      .first<Usage>();
+    return r ?? { memories: 0, active: 0, bytes: 0, audit: 0 };
+  }
+
+  private async activeWithTitle(topic: string, title: string): Promise<Memory | null> {
+    const row = await this.db
+      .prepare(`SELECT ${MEMORY_COLS} FROM memories WHERE user_id = ? AND status = 'active' AND topic = ? AND title = ? LIMIT 1`)
+      .bind(this.userId, topic, title)
+      .first<MemoryRow>();
+    return row ? toMemory(row) : null;
   }
 
   /**
    * Create or update. With `id`: the memory must belong to this user, otherwise not_found
    * (never creates). Without `id`: an active memory with the same topic + title is updated
-   * instead of duplicated.
+   * instead of duplicated. There is never more than one active memory per topic + title
+   * (unique index); a change that would create a second one is refused with a conflict that
+   * names the existing memory.
    */
-  async upsert(input: UpsertInput, actor: Actor, now = Date.now()): Promise<{ memory: Memory; op: 'create' | 'update'; reactivated: boolean }> {
+  async upsert(input: UpsertInput, actor: Actor, now = Date.now(), retry = true): Promise<{ memory: Memory; op: 'create' | 'update'; reactivated: boolean }> {
     let existing: Memory | null = null;
     if (input.id) {
       existing = await this.get(input.id);
       if (!existing) throw new RepoError('not_found', `No memory with id ${input.id} exists for this account. Omit id to create a new memory.`);
+      if (existing.status === 'archived' || existing.topic !== input.topic || existing.title !== input.title) {
+        const clash = await this.activeWithTitle(input.topic, input.title);
+        if (clash && clash.id !== existing.id) throw new RepoError('conflict', conflictMessage(clash));
+      }
     } else {
-      const row = await this.db
-        .prepare(`SELECT ${MEMORY_COLS} FROM memories WHERE user_id = ? AND status = 'active' AND topic = ? AND title = ? LIMIT 1`)
-        .bind(this.userId, input.topic, input.title)
-        .first<MemoryRow>();
-      existing = row ? toMemory(row) : null;
+      existing = await this.activeWithTitle(input.topic, input.title);
     }
 
     const tags = JSON.stringify(input.tags ?? []);
     const sessionId = input.session_id ?? null;
+    const usage = await this.usage();
+    const newBytes = memoryBytes(input.topic, input.title, input.content, tags);
 
-    if (existing) {
-      const reactivated = existing.status === 'archived';
-      if (reactivated && (await this.countActive()) >= LIMITS.activeMemoriesPerUser) {
-        throw new RepoError('limit', capMessage());
+    try {
+      if (existing) {
+        const reactivated = existing.status === 'archived';
+        if (reactivated && usage.active >= LIMITS.activeMemoriesPerUser) throw new RepoError('limit', capMessage());
+        const oldBytes = memoryBytes(existing.topic, existing.title, existing.content, JSON.stringify(existing.tags));
+        if (newBytes > oldBytes && usage.bytes - oldBytes + newBytes > LIMITS.storageBytesPerUser) throw new RepoError('limit', storageMessage());
+        const auditId = newId('aud');
+        const detail = JSON.stringify({ op: 'update', topic: input.topic, title: input.title, reactivated: reactivated || undefined });
+        const [upd] = await this.db.batch([
+          this.db
+            .prepare(
+              `UPDATE memories SET topic = ?, title = ?, content = ?, tags = ?, source_agent = ?, token_id = ?,
+                 session_id = COALESCE(?, session_id), status = 'active', archived_reason = NULL, updated_at = ?
+               WHERE id = ? AND user_id = ?`,
+            )
+            .bind(input.topic, input.title, input.content, tags, actor.clientName, actor.tokenId, sessionId, now, existing.id, this.userId),
+          this.db
+            .prepare(
+              `INSERT INTO audit_logs (id, user_id, token_id, client_name, action, memory_id, detail, created_at)
+               SELECT ?, ?, ?, ?, 'upsert', ?, ?, ? WHERE EXISTS (SELECT 1 FROM memories WHERE id = ? AND user_id = ?)`,
+            )
+            .bind(auditId, this.userId, actor.tokenId, actor.clientName, existing.id, detail, now, existing.id, this.userId),
+        ]);
+        if (!upd?.meta.changes) throw new RepoError('not_found', `No memory with id ${existing.id} exists for this account.`);
+        const memory = await this.get(existing.id);
+        return { memory: memory!, op: 'update', reactivated };
       }
-      const auditId = newId('aud');
-      const detail = JSON.stringify({ op: 'update', topic: input.topic, title: input.title, reactivated: reactivated || undefined });
-      const [upd] = await this.db.batch([
+
+      if (usage.memories >= LIMITS.totalMemoriesPerUser) throw new RepoError('limit', totalMessage());
+      if (usage.active >= LIMITS.activeMemoriesPerUser) throw new RepoError('limit', capMessage());
+      if (usage.bytes + newBytes > LIMITS.storageBytesPerUser) throw new RepoError('limit', storageMessage());
+      const id = newId('mem');
+      const detail = JSON.stringify({ op: 'create', topic: input.topic, title: input.title });
+      await this.db.batch([
         this.db
           .prepare(
-            `UPDATE memories SET topic = ?, title = ?, content = ?, tags = ?, source_agent = ?, token_id = ?,
-               session_id = COALESCE(?, session_id), status = 'active', archived_reason = NULL, updated_at = ?
-             WHERE id = ? AND user_id = ?`,
+            `INSERT INTO memories (id, user_id, topic, title, content, tags, source_agent, token_id, session_id, status, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?)`,
           )
-          .bind(input.topic, input.title, input.content, tags, actor.clientName, actor.tokenId, sessionId, now, existing.id, this.userId),
+          .bind(id, this.userId, input.topic, input.title, input.content, tags, actor.clientName, actor.tokenId, sessionId, now, now),
         this.db
           .prepare(
             `INSERT INTO audit_logs (id, user_id, token_id, client_name, action, memory_id, detail, created_at)
-             SELECT ?, ?, ?, ?, 'upsert', ?, ?, ? WHERE EXISTS (SELECT 1 FROM memories WHERE id = ? AND user_id = ?)`,
+             VALUES (?, ?, ?, ?, 'upsert', ?, ?, ?)`,
           )
-          .bind(auditId, this.userId, actor.tokenId, actor.clientName, existing.id, detail, now, existing.id, this.userId),
+          .bind(newId('aud'), this.userId, actor.tokenId, actor.clientName, id, detail, now),
       ]);
-      if (!upd?.meta.changes) throw new RepoError('not_found', `No memory with id ${existing.id} exists for this account.`);
-      const memory = await this.get(existing.id);
-      return { memory: memory!, op: 'update', reactivated };
+      const memory = await this.get(id);
+      return { memory: memory!, op: 'create', reactivated: false };
+    } catch (e) {
+      // A concurrent write created the same topic + title first (unique index): retry once,
+      // which now finds that memory and updates it (or reports the conflict).
+      if (!(e instanceof RepoError) && /UNIQUE constraint failed/i.test(String((e as Error)?.message ?? e))) {
+        if (retry) return this.upsert(input, actor, now, false);
+        const clash = await this.activeWithTitle(input.topic, input.title);
+        throw new RepoError('conflict', clash ? conflictMessage(clash) : 'An active memory with this topic and title already exists.');
+      }
+      throw e;
     }
-
-    if ((await this.countActive()) >= LIMITS.activeMemoriesPerUser) throw new RepoError('limit', capMessage());
-    const id = newId('mem');
-    const detail = JSON.stringify({ op: 'create', topic: input.topic, title: input.title });
-    await this.db.batch([
-      this.db
-        .prepare(
-          `INSERT INTO memories (id, user_id, topic, title, content, tags, source_agent, token_id, session_id, status, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?)`,
-        )
-        .bind(id, this.userId, input.topic, input.title, input.content, tags, actor.clientName, actor.tokenId, sessionId, now, now),
-      this.db
-        .prepare(
-          `INSERT INTO audit_logs (id, user_id, token_id, client_name, action, memory_id, detail, created_at)
-           VALUES (?, ?, ?, ?, 'upsert', ?, ?, ?)`,
-        )
-        .bind(newId('aud'), this.userId, actor.tokenId, actor.clientName, id, detail, now),
-    ]);
-    const memory = await this.get(id);
-    return { memory: memory!, op: 'create', reactivated: false };
   }
 
   async archive(id: string, reason: string | undefined, actor: Actor, now = Date.now()): Promise<Memory> {
@@ -198,7 +228,8 @@ export class MemoryRepo {
   async deleteByUser(id: string, now = Date.now()): Promise<boolean> {
     const existing = await this.get(id);
     if (!existing) return false;
-    const detail = JSON.stringify({ topic: existing.topic, title: existing.title });
+    // The title is deliberately not kept: a user may delete a memory because of what its title says.
+    const detail = JSON.stringify({ topic: existing.topic });
     const [del] = await this.db.batch([
       this.db.prepare(`DELETE FROM memories WHERE id = ? AND user_id = ?`).bind(id, this.userId),
       this.db
@@ -224,15 +255,19 @@ export class MemoryRepo {
     const topicSql = opts.topic ? ' AND m.topic = ?' : '';
     const topicBind = opts.topic ? [opts.topic] : [];
 
+    // The user_id column of the FTS index scopes the MATCH itself to this user's rows, so FTS5
+    // intersects with a short doclist instead of walking every tenant's matches. The join on
+    // m.user_id stays as the authoritative tenant filter.
+    const scope = `user_id : ${quoteFtsTerm(this.userId)} AND `;
     const runFts = async (match: string) => {
       const sql = `SELECT ${MEMORY_COLS.split(', ').map((c) => 'm.' + c).join(', ')}
         FROM memories_fts JOIN memories m ON m.seq = memories_fts.rowid
         WHERE memories_fts MATCH ? AND m.user_id = ? AND m.status = ?${topicSql}${likeSql ? ' AND ' + likeSql : ''}
-        ORDER BY bm25(memories_fts, 2.0, 4.0, 1.0, 2.0), m.updated_at DESC
+        ORDER BY bm25(memories_fts, 2.0, 4.0, 1.0, 2.0, 0.0), m.updated_at DESC
         LIMIT ?`;
       const res = await this.db
         .prepare(sql)
-        .bind(match, this.userId, status, ...topicBind, ...likeBinds, limit)
+        .bind(`${scope}{topic title content tags} : (${match})`, this.userId, status, ...topicBind, ...likeBinds, limit)
         .all<MemoryRow>();
       return res.results.map(toMemory);
     };
@@ -347,6 +382,28 @@ export class MemoryRepo {
   }
 }
 
+export interface Usage {
+  memories: number;
+  active: number;
+  bytes: number;
+  audit: number;
+}
+
+const utf8Len = (s: string) => new TextEncoder().encode(s).length;
+export const memoryBytes = (topic: string, title: string, content: string, tags: string) => utf8Len(topic) + utf8Len(title) + utf8Len(content) + utf8Len(tags);
+
+function conflictMessage(m: Memory) {
+  return `An active memory with topic "${m.topic}" and title "${m.title}" already exists (${m.id}). Update that memory by passing id ${m.id}, or choose a different title.`;
+}
+
+function totalMessage() {
+  return `This account has reached the limit of ${LIMITS.totalMemoriesPerUser} stored memories (active and archived). Ask the user to delete memories they no longer need in the MemGate console.`;
+}
+
+function storageMessage() {
+  return `This account has reached its storage limit of ${Math.round(LIMITS.storageBytesPerUser / 1024 / 1024)} MB. Shorten the memory, or ask the user to delete memories they no longer need in the MemGate console.`;
+}
+
 function capMessage() {
   return `This account has reached the limit of ${LIMITS.activeMemoriesPerUser} active memories. Archive outdated memories with memory_archive before adding new ones.`;
 }
@@ -423,6 +480,7 @@ export class TokenRepo {
            VALUES (?, ?, 'console', 'console', 'token_create', NULL, ?, ?)`,
         )
         .bind(newId('aud'), this.userId, JSON.stringify({ token_id: id, name, kind: 'bearer' }), now),
+      this.pruneStatement(),
     ]);
     return { token, row: (await this.get(id))! };
   }
@@ -443,7 +501,9 @@ export class TokenRepo {
            VALUES (?, ?, ?, ?, 'oauth_grant', NULL, ?, ?)`,
         )
         .bind(newId('aud'), this.userId, id, clientName, JSON.stringify({ token_id: id, name: clientName, kind: 'oauth' }), now);
+    const tokenCap = () => new RepoError('limit', `At most ${LIMITS.activeTokensPerUser} active tokens and authorizations per account. Revoke unused ones in the MemGate console first.`);
     if (existing) {
+      if (existing.revoked_at && (await this.countActive()) >= LIMITS.activeTokensPerUser) throw tokenCap();
       await this.db.batch([
         this.db
           // Re-activating a revoked row starts a new epoch, so grants issued before the revocation stay dead.
@@ -453,6 +513,7 @@ export class TokenRepo {
       ]);
       return (await this.get(existing.id))!;
     }
+    if ((await this.countActive()) >= LIMITS.activeTokensPerUser) throw tokenCap();
     const id = newId('tok');
     // OAuth access tokens live in the OAuth provider (hashed in KV); this row is the handle the
     // console shows and revokes. token_hash holds a random unguessable placeholder (UNIQUE).
@@ -465,6 +526,7 @@ export class TokenRepo {
         )
         .bind(id, this.userId, clientName, placeholder, clientId, now),
       audit(id),
+      this.pruneStatement(),
     ]);
     return (await this.get(id))!;
   }
@@ -515,15 +577,37 @@ export class TokenRepo {
     return this.get(id);
   }
 
-  /** Records the most recent client; throttled to one write per minute per token. */
-  async touch(id: string, clientName: string | null, now = Date.now()): Promise<void> {
-    await this.db
+  /** Keeps at most tokenRowsPerUser rows by deleting the oldest revoked ones. */
+  private pruneStatement() {
+    return this.db
+      .prepare(
+        `DELETE FROM agent_tokens WHERE id IN (
+           SELECT id FROM agent_tokens WHERE user_id = ? AND revoked_at IS NOT NULL ORDER BY revoked_at ASC
+           LIMIT MAX(0, (SELECT COUNT(*) FROM agent_tokens WHERE user_id = ?) - ?))`,
+      )
+      .bind(this.userId, this.userId, LIMITS.tokenRowsPerUser);
+  }
+
+  /**
+   * Records when a token was last used and by which client. Free-tier D1 writes are scarce, so
+   * the row is written only when the client changes or the stored time is older than
+   * touchEveryMs; `row` (already loaded for the revocation check) lets us skip the write without
+   * another query.
+   */
+  async touch(id: string, clientName: string | null, now = Date.now(), row?: Pick<TokenRow, 'last_used_at' | 'last_client'>): Promise<boolean> {
+    if (row) {
+      const fresh = row.last_used_at !== null && now - row.last_used_at < LIMITS.touchEveryMs;
+      const sameClient = clientName === null || clientName === row.last_client;
+      if (fresh && sameClient) return false;
+    }
+    const r = await this.db
       .prepare(
         `UPDATE agent_tokens SET last_used_at = ?, last_client = COALESCE(?, last_client)
          WHERE id = ? AND user_id = ? AND (last_used_at IS NULL OR last_used_at < ? OR COALESCE(last_client, '') <> COALESCE(?, last_client, ''))`,
       )
-      .bind(now, clientName, id, this.userId, now - 60_000, clientName)
+      .bind(now, clientName, id, this.userId, now - LIMITS.touchEveryMs, clientName)
       .run();
+    return (r.meta.changes ?? 0) > 0;
   }
 }
 
@@ -591,15 +675,35 @@ export interface McpSessionRow {
 export class McpSessionRepo {
   constructor(private db: D1Database) {}
 
+  /**
+   * Session for an initialize. A session only carries the client's self-reported name, so a
+   * live session of the same token + client + version is reused instead of writing a row per
+   * initialize; at most mcpSessionsPerToken rows are kept per token (oldest dropped).
+   */
   async create(s: { tokenId: string; userId: string; clientName: string; clientVersion: string | null; protocolVersion: string }, now = Date.now()) {
-    const id = randomBase62(32);
-    await this.db
+    const reuse = await this.db
       .prepare(
-        `INSERT INTO mcp_sessions (id, token_id, user_id, client_name, client_version, protocol_version, created_at, last_seen_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        `SELECT id FROM mcp_sessions WHERE token_id = ? AND user_id = ? AND client_name = ? AND COALESCE(client_version, '') = ? AND protocol_version = ?
+           AND last_seen_at > ? ORDER BY last_seen_at DESC LIMIT 1`,
       )
-      .bind(id, s.tokenId, s.userId, s.clientName, s.clientVersion, s.protocolVersion, now, now)
-      .run();
+      .bind(s.tokenId, s.userId, s.clientName, s.clientVersion ?? '', s.protocolVersion, now - LIMITS.mcpSessionIdleMs)
+      .first<{ id: string }>();
+    if (reuse) return reuse.id;
+    const id = randomBase62(32);
+    await this.db.batch([
+      this.db
+        .prepare(
+          `INSERT INTO mcp_sessions (id, token_id, user_id, client_name, client_version, protocol_version, created_at, last_seen_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        )
+        .bind(id, s.tokenId, s.userId, s.clientName, s.clientVersion, s.protocolVersion, now, now),
+      this.db
+        .prepare(
+          `DELETE FROM mcp_sessions WHERE token_id = ? AND user_id = ? AND id NOT IN (
+             SELECT id FROM mcp_sessions WHERE token_id = ? AND user_id = ? ORDER BY last_seen_at DESC LIMIT ?)`,
+        )
+        .bind(s.tokenId, s.userId, s.tokenId, s.userId, LIMITS.mcpSessionsPerToken),
+    ]);
     return id;
   }
 
@@ -615,8 +719,10 @@ export class McpSessionRepo {
       .first<McpSessionRow>();
   }
 
-  async touch(id: string, now = Date.now()) {
-    await this.db.prepare(`UPDATE mcp_sessions SET last_seen_at = ? WHERE id = ? AND last_seen_at < ?`).bind(now, id, now - 60_000).run();
+  /** Idle expiry is measured in days, so last_seen_at is refreshed at most hourly. */
+  async touch(id: string, lastSeenAt: number, now = Date.now()) {
+    if (now - lastSeenAt < 3600_000) return;
+    await this.db.prepare(`UPDATE mcp_sessions SET last_seen_at = ? WHERE id = ? AND last_seen_at < ?`).bind(now, id, now - 3600_000).run();
   }
 
   async delete(id: string, tokenId: string, userId: string): Promise<boolean> {
@@ -664,12 +770,33 @@ export class UserRepo {
   }
 
   /**
-   * Deletes the account and every row that belongs to it, in one transaction.
+   * Deletes the account and every row that belongs to it. Large accounts are deleted in chunks
+   * (deleteChunk rows per statement) so no single statement can hit D1's time limit. The first
+   * step revokes every credential, so a deletion interrupted half-way leaves an account that
+   * no agent can use; running it again (the console session is kept until the end) finishes it.
    * The user_purge marker is the only way the append-only audit triggers allow deletes.
-   * OAuth grants in KV are revoked separately by the caller.
+   * OAuth grants in KV are revoked separately, best effort, after this succeeds.
    */
-  async deleteAccount(userId: string): Promise<void> {
-    const b = (sql: string) => this.db.prepare(sql).bind(userId);
+  async deleteAccount(userId: string, now = Date.now()): Promise<void> {
+    const b = (sql: string, ...more: unknown[]) => this.db.prepare(sql).bind(userId, ...more);
+    const n = LIMITS.deleteChunk;
+    await this.db.batch([
+      b(`UPDATE agent_tokens SET revoked_at = COALESCE(revoked_at, ?2) WHERE user_id = ?1`, now),
+      b(`DELETE FROM mcp_sessions WHERE user_id = ?`),
+    ]);
+    for (;;) {
+      const [, del] = await this.db.batch([
+        b(`INSERT OR IGNORE INTO user_purge (user_id) VALUES (?)`),
+        b(`DELETE FROM audit_logs WHERE rowid IN (SELECT rowid FROM audit_logs WHERE user_id = ?1 LIMIT ?2)`, n),
+        b(`DELETE FROM user_purge WHERE user_id = ?`),
+      ]);
+      if ((del?.meta.changes ?? 0) < n) break;
+    }
+    // Each memory row also updates the FTS index through a trigger: smaller chunks.
+    for (;;) {
+      const r = await b(`DELETE FROM memories WHERE seq IN (SELECT seq FROM memories WHERE user_id = ?1 LIMIT ?2)`, Math.floor(n / 4)).run();
+      if ((r.meta.changes ?? 0) < Math.floor(n / 4)) break;
+    }
     await this.db.batch([
       b(`INSERT OR IGNORE INTO user_purge (user_id) VALUES (?)`),
       b(`DELETE FROM audit_logs WHERE user_id = ?`),
@@ -678,6 +805,8 @@ export class UserRepo {
       b(`DELETE FROM agent_tokens WHERE user_id = ?`),
       b(`DELETE FROM sessions WHERE user_id = ?`),
       b(`DELETE FROM users WHERE id = ?`),
+      b(`DELETE FROM user_usage WHERE user_id = ?`),
+      b(`DELETE FROM rate_limits WHERE key LIKE '%' || ? || '%'`),
       b(`DELETE FROM user_purge WHERE user_id = ?`),
     ]);
   }
@@ -696,10 +825,15 @@ export class SessionRepo {
     const cookieValue = randomBase62(43);
     const csrfToken = randomBase62(32);
     const expiresAt = now + LIMITS.sessionTtlMs;
-    await this.db
-      .prepare(`INSERT INTO sessions (id_hash, user_id, csrf_token, created_at, expires_at) VALUES (?, ?, ?, ?, ?)`)
-      .bind(await sha256Hex(cookieValue), userId, csrfToken, now, expiresAt)
-      .run();
+    await this.db.batch([
+      this.db
+        .prepare(`INSERT INTO sessions (id_hash, user_id, csrf_token, created_at, expires_at) VALUES (?, ?, ?, ?, ?)`)
+        .bind(await sha256Hex(cookieValue), userId, csrfToken, now, expiresAt),
+      // Keep the newest consoleSessionsPerUser sign-ins per user.
+      this.db
+        .prepare(`DELETE FROM sessions WHERE user_id = ? AND id_hash NOT IN (SELECT id_hash FROM sessions WHERE user_id = ? ORDER BY created_at DESC LIMIT ?)`)
+        .bind(userId, userId, LIMITS.consoleSessionsPerUser),
+    ]);
     return { cookieValue, csrfToken, expiresAt };
   }
 
@@ -742,11 +876,80 @@ export async function rateLimitHit(db: D1Database, key: string, limit: number, w
   return { ok: count <= limit, count, retryAfter: Math.ceil((windowStart + windowMs - now) / 1000) };
 }
 
-/** Periodic cleanup of expired rows (cron). */
+/** Periodic cleanup of expired rows and audit retention (cron). */
 export async function cleanupExpired(db: D1Database, now = Date.now()) {
   await db.batch([
     db.prepare(`DELETE FROM sessions WHERE expires_at < ?`).bind(now),
     db.prepare(`DELETE FROM mcp_sessions WHERE last_seen_at < ?`).bind(now - LIMITS.mcpSessionIdleMs),
-    db.prepare(`DELETE FROM rate_limits WHERE window_start < ?`).bind(now - 3600_000 * 2),
+    db.prepare(`DELETE FROM rate_limits WHERE window_start < ?`).bind(now - 86_400_000 * 2),
+    db.prepare(`DELETE FROM login_states WHERE created_at < ?`).bind(now - LOGIN_STATE_TTL_MS),
   ]);
+  await pruneAudit(db, now);
+}
+
+/**
+ * Audit retention: drops rows older than auditRetentionDays, then trims any user above
+ * auditMaxPerUser (oldest first). Runs in bounded chunks under the '*retention*' marker,
+ * which the append-only trigger honours only inside these transactions.
+ */
+export async function pruneAudit(db: D1Database, now = Date.now(), maxChunks = 25): Promise<number> {
+  const n = LIMITS.deleteChunk;
+  const cutoff = now - LIMITS.auditRetentionDays * 86_400_000;
+  const run = async (del: D1PreparedStatement) => {
+    const [, r] = await db.batch([
+      db.prepare(`INSERT OR IGNORE INTO user_purge (user_id) VALUES ('*retention*')`),
+      del,
+      db.prepare(`DELETE FROM user_purge WHERE user_id = '*retention*'`),
+    ]);
+    return r?.meta.changes ?? 0;
+  };
+  let total = 0;
+  let chunks = 0;
+  for (; chunks < maxChunks; chunks++) {
+    const c = await run(db.prepare(`DELETE FROM audit_logs WHERE rowid IN (SELECT rowid FROM audit_logs WHERE created_at < ? LIMIT ?)`).bind(cutoff, n));
+    total += c;
+    if (c < n) break;
+  }
+  const over = await db
+    .prepare(`SELECT user_id, audit FROM user_usage WHERE audit > ? LIMIT 20`)
+    .bind(LIMITS.auditMaxPerUser)
+    .all<{ user_id: string; audit: number }>();
+  for (const u of over.results) {
+    let excess = u.audit - LIMITS.auditMaxPerUser;
+    while (excess > 0 && chunks++ < maxChunks) {
+      const c = await run(
+        db
+          .prepare(`DELETE FROM audit_logs WHERE rowid IN (SELECT rowid FROM audit_logs WHERE user_id = ? ORDER BY created_at ASC LIMIT ?)`)
+          .bind(u.user_id, Math.min(excess, n)),
+      );
+      total += c;
+      excess -= c;
+      if (!c) break;
+    }
+  }
+  return total;
+}
+
+// ---------------------------------------------------------------------------
+// GitHub sign-in state (the post-login destination stays server side)
+
+export const LOGIN_STATE_TTL_MS = 10 * 60 * 1000;
+
+export class LoginStateRepo {
+  constructor(private db: D1Database) {}
+
+  async put(state: string, next: string, now = Date.now()) {
+    await this.db.prepare(`INSERT INTO login_states (state_hash, next, created_at) VALUES (?, ?, ?)`).bind(await sha256Hex(state), next, now).run();
+  }
+
+  /** One-time: returns the stored destination and deletes it, or null when unknown/expired. */
+  async take(state: string, now = Date.now()): Promise<string | null> {
+    if (!state) return null;
+    const r = await this.db
+      .prepare(`DELETE FROM login_states WHERE state_hash = ? RETURNING next, created_at`)
+      .bind(await sha256Hex(state))
+      .first<{ next: string; created_at: number }>();
+    if (!r || now - r.created_at > LOGIN_STATE_TTL_MS) return null;
+    return r.next;
+  }
 }

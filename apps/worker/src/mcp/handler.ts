@@ -6,7 +6,8 @@
  */
 import type { AuthProps, Env } from '../env';
 import { LIMITS } from '../lib/limits';
-import { McpSessionRepo, MemoryRepo, oauthRowLive, rateLimitHit, TokenRepo, type TokenRow } from '../repo';
+import { dailyWriteQuota, minuteLimit, minuteLimitOf } from '../lib/ratelimit';
+import { McpSessionRepo, MemoryRepo, oauthRowLive, TokenRepo, type TokenRow } from '../repo';
 import { callTool, isToolName, SERVER_INSTRUCTIONS, TOOLS, WRITE_TOOLS } from './tools';
 
 export const SERVER_INFO = { name: 'memgate', title: 'MemGate', version: '0.1.0' } as const;
@@ -77,6 +78,12 @@ function decodeHeaderValue(v: string | null): string | null {
   }
 }
 
+/**
+ * DNS-rebinding guard from the MCP transport spec. /mcp only accepts credentials in the
+ * Authorization header (nothing ambient such as cookies), so a hostile page cannot act as the
+ * user here; any https origin is therefore allowed for browser-based MCP clients (hosted
+ * inspectors), while http origins other than loopback are refused.
+ */
 function originAllowed(origin: string | null, env: Env): boolean {
   if (origin === null) return true; // server-to-server clients send no Origin
   try {
@@ -205,7 +212,7 @@ async function handleMessage(msg: unknown, request: Request, mc: McpContext, inB
     return { body: rpcError(validId(msg.id) ?? null, ERR.invalidParams, 'Invalid params: params must be an object'), status: 400 };
   }
   const isNotification = !('id' in msg);
-  if (!isNotification && validId(msg.id) === undefined) {
+  if (!isNotification && (msg.id === null || validId(msg.id) === undefined)) {
     return { body: rpcError(null, ERR.invalidRequest, 'Invalid Request: id must be a string or number'), status: 400 };
   }
   const req = msg as unknown as JsonRpcRequest;
@@ -221,6 +228,9 @@ async function handleMessage(msg: unknown, request: Request, mc: McpContext, inB
   if (modernVersion !== null && req.method !== 'initialize') {
     if (inBatch) return { body: rpcError(req.id!, ERR.invalidRequest, 'Batching is not supported for this protocol version') };
     return handleModern(req, modernVersion, meta!, request, mc);
+  }
+  if (inBatch && req.method === 'initialize') {
+    return { body: rpcError(req.id!, ERR.invalidRequest, 'Invalid Request: initialize must not be part of a JSON-RPC batch') };
   }
   return handleLegacy(req, request, mc);
 }
@@ -246,6 +256,14 @@ async function handleLegacy(req: JsonRpcRequest, request: Request, mc: McpContex
     const clientInfo = isRecord(params.clientInfo) ? params.clientInfo : {};
     const clientName = cleanClientName(clientInfo.name) ?? fallbackClient(mc);
     const clientVersion = cleanClientName(clientInfo.version);
+    const rl = await minuteLimit(env, 'init', auth.tokenId);
+    if (!rl.ok) {
+      return {
+        body: rpcError(id, ERR.rateLimited, `Rate limit exceeded: at most ${minuteLimitOf('init')} initialize requests per minute per token. Retry in ${rl.retryAfter}s.`, { retryAfter: rl.retryAfter }),
+        status: 429,
+        headers: { 'Retry-After': String(rl.retryAfter) },
+      };
+    }
     const sessionId = await new McpSessionRepo(env.DB).create({
       tokenId: auth.tokenId,
       userId: auth.userId,
@@ -270,6 +288,8 @@ async function handleLegacy(req: JsonRpcRequest, request: Request, mc: McpContex
     return { body: rpcError(id, ERR.invalidRequest, `Unsupported MCP-Protocol-Version: ${headerVersion}`, { supported: ALL_VERSIONS }), status: 400 };
   }
 
+  // An unknown or expired Mcp-Session-Id is deliberately served (not 404): sessions only carry
+  // the client's name, and failing the call would make clients re-initialize for nothing.
   let clientName: string | null = null;
   const sid = request.headers.get('Mcp-Session-Id');
   if (sid) {
@@ -277,7 +297,7 @@ async function handleLegacy(req: JsonRpcRequest, request: Request, mc: McpContex
     const s = await sessions.get(sid, auth.tokenId, auth.userId);
     if (s) {
       clientName = s.client_name;
-      mc.ctx.waitUntil(sessions.touch(s.id));
+      mc.ctx.waitUntil(sessions.touch(s.id, s.last_seen_at).catch((e) => console.error('session touch failed', e)));
     }
   }
   touchToken(mc, clientName);
@@ -285,12 +305,20 @@ async function handleLegacy(req: JsonRpcRequest, request: Request, mc: McpContex
   return dispatch(req, clientName, mc, 'legacy');
 }
 
+/**
+ * Name recorded when a request does not identify its client (no session, no modern clientInfo).
+ * OAuth rows are per client, so their name is exact. A bearer token may be shared by several
+ * clients, so we do not borrow whichever client used it last.
+ */
 function fallbackClient(mc: McpContext): string {
-  return mc.token.last_client ?? (mc.token.kind === 'oauth' ? mc.token.name : null) ?? 'unknown';
+  if (mc.token.kind === 'oauth') return mc.token.name;
+  return `unknown (token ${mc.token.name})`.slice(0, 64);
 }
 
 function touchToken(mc: McpContext, clientName: string | null) {
-  mc.ctx.waitUntil(new TokenRepo(mc.env.DB, mc.auth.userId).touch(mc.auth.tokenId, clientName).catch((e) => console.error('touch failed', e)));
+  mc.ctx.waitUntil(
+    new TokenRepo(mc.env.DB, mc.auth.userId).touch(mc.auth.tokenId, clientName, Date.now(), mc.token).catch((e) => console.error('touch failed', e)),
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -371,16 +399,21 @@ async function dispatch(req: JsonRpcRequest, clientName: string, mc: McpContext,
       if (!isRecord(args)) return { body: rpcError(id, ERR.invalidParams, 'Invalid params: arguments must be an object') };
 
       const isWrite = WRITE_TOOLS.has(name);
-      const limit = isWrite ? LIMITS.writesPerMinute : LIMITS.readsPerMinute;
-      const rl = await rateLimitHit(env.DB, `tok:${auth.tokenId}:${isWrite ? 'w' : 'r'}`, limit);
-      if (!rl.ok) {
-        return {
-          body: rpcError(id, ERR.rateLimited, `Rate limit exceeded: at most ${limit} ${isWrite ? 'write' : 'read'} calls per minute per token. Retry in ${rl.retryAfter}s.`, {
-            retryAfter: rl.retryAfter,
-          }),
-          status: 429,
-          headers: { 'Retry-After': String(rl.retryAfter) },
-        };
+      const limited = (message: string, retryAfter: number): Outcome => ({
+        body: rpcError(id, ERR.rateLimited, `${message} Retry in ${retryAfter}s.`, { retryAfter }),
+        status: 429,
+        headers: { 'Retry-After': String(retryAfter) },
+      });
+      const tokenRl = await minuteLimit(env, isWrite ? 'token_write' : 'token_read', auth.tokenId);
+      if (!tokenRl.ok) {
+        const limit = minuteLimitOf(isWrite ? 'token_write' : 'token_read');
+        return limited(`Rate limit exceeded: at most ${limit} ${isWrite ? 'write' : 'read'} calls per minute per token.`, tokenRl.retryAfter);
+      }
+      if (isWrite) {
+        const userRl = await minuteLimit(env, 'user_write', auth.userId);
+        if (!userRl.ok) return limited(`Rate limit exceeded: at most ${minuteLimitOf('user_write')} write calls per minute per account, across all tokens.`, userRl.retryAfter);
+        const day = await dailyWriteQuota(env, auth.userId);
+        if (!day.ok) return limited(`Daily limit reached: at most ${LIMITS.userWritesPerDay} write calls per day per account.`, day.retryAfter);
       }
       const repo = new MemoryRepo(env.DB, auth.userId);
       const result = await callTool(name, args, repo, { tokenId: auth.tokenId, clientName });

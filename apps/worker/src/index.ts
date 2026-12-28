@@ -17,7 +17,8 @@ import type { AuthProps, Env } from './env';
 import { randomBase62, TOKEN_RE } from './lib/crypto';
 import { LIMITS } from './lib/limits';
 import { handleMcpRequest } from './mcp/handler';
-import { cleanupExpired, oauthRowLive, rateLimitHit, resolveBearerToken, TokenRepo } from './repo';
+import { ipKey } from './lib/ratelimit';
+import { cleanupExpired, oauthRowLive, rateLimitHit, RepoError, resolveBearerToken, TokenRepo } from './repo';
 
 export const SCOPES = ['memory'];
 
@@ -56,6 +57,11 @@ app.get('/authorize', async (c) => {
   const oauth = c.env.OAUTH_PROVIDER;
   try {
     const authReq = await oauth.parseAuthRequest(c.req.raw);
+    // OAuth 2.1 / MCP authorization: PKCE for every client, confidential ones included (the
+    // provider library only enforces it for public clients).
+    if (!authReq.codeChallenge) {
+      throw new AuthorizationError('invalid_request', { description: lang === 'zh' ? '缺少 PKCE（code_challenge）。' : 'PKCE (code_challenge) is required.' });
+    }
     if (!session) {
       // Sign in to the console first, then come back to this exact authorization request.
       return c.redirect(`/login?next=${encodeURIComponent(url.pathname + url.search)}`);
@@ -108,6 +114,13 @@ app.post('/authorize', async (c) => {
 });
 
 function consentFailure(e: unknown, lang: 'zh' | 'en', nonce: string, url: URL): Response {
+  if (e instanceof RepoError && e.code === 'limit') {
+    const message =
+      lang === 'zh'
+        ? `每个账号最多 ${LIMITS.activeTokensPerUser} 个有效的令牌和授权。请先在「访问令牌」页面撤销不再使用的。`
+        : `An account can have at most ${LIMITS.activeTokensPerUser} active tokens and authorizations. Revoke unused ones on the Access tokens page first.`;
+    return new Response(renderConsentError(lang, message, nonce, langHref(url, lang)), { status: 400, headers: consentHeaders(nonce) });
+  }
   if (e instanceof AuthorizationError && e.redirectTo) return Response.redirect(e.redirectTo, 302);
   if (e instanceof AuthorizationError || e instanceof CimdFetchError) {
     const message =
@@ -193,8 +206,7 @@ export default {
     }
     if (request.method === 'POST' && url.pathname === '/register') {
       // Dynamic client registration is unauthenticated: cap it per client IP.
-      const ip = request.headers.get('CF-Connecting-IP') ?? 'local';
-      const rl = await rateLimitHit(env.DB, `dcr:${ip}`, LIMITS.registrationsPerHourPerIp, 3600_000);
+      const rl = await rateLimitHit(env.DB, `dcr:${ipKey(request.headers.get('CF-Connecting-IP'))}`, LIMITS.registrationsPerHourPerIp, 3600_000);
       if (!rl.ok) {
         return Response.json(
           { error: 'access_denied', error_description: 'Too many client registrations from this address; try again later' },

@@ -1,7 +1,8 @@
 import { Hono } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { randomBase62, timingSafeEqual } from '../lib/crypto';
-import { SessionRepo, UserRepo, rateLimitHit } from '../repo';
+import { ipKey } from '../lib/ratelimit';
+import { LoginStateRepo, SessionRepo, UserRepo, rateLimitHit } from '../repo';
 import { clearSessionCookie, isLocal, loadSession, safeNext, setSessionCookie, type AppEnv } from './session';
 
 const STATE_COOKIE = 'mg_gh_state';
@@ -15,11 +16,13 @@ export const devLoginEnabled = (env: AppEnv['Bindings']) => env.DEV_LOGIN === '1
 authRoutes.get('/github', async (c) => {
   const next = safeNext(c.req.query('next'));
   if (!githubConfigured(c.env)) return c.redirect(`/login?error=github_not_configured&next=${encodeURIComponent(next)}`);
-  const ip = c.req.header('CF-Connecting-IP') ?? 'local';
-  const rl = await rateLimitHit(c.env.DB, `login:${ip}`, 30);
+  const rl = await rateLimitHit(c.env.DB, `login:${ipKey(c.req.header('CF-Connecting-IP'))}`, 30);
   if (!rl.ok) return c.redirect(`/login?error=rate_limited&next=${encodeURIComponent(next)}`);
   const state = randomBase62(32);
-  setCookie(c, STATE_COOKIE, `${state}.${encodeURIComponent(next)}`, {
+  // The destination (often a long /authorize?… URL full of dots and %-escapes) stays server
+  // side, keyed by the state's hash; the cookie carries only the state.
+  await new LoginStateRepo(c.env.DB).put(state, next);
+  setCookie(c, STATE_COOKIE, state, {
     httpOnly: true,
     secure: !isLocal(c.env),
     sameSite: 'Lax',
@@ -36,14 +39,14 @@ authRoutes.get('/github', async (c) => {
 });
 
 authRoutes.get('/github/callback', async (c) => {
-  const cookie = getCookie(c, STATE_COOKIE) ?? '';
+  const expected = getCookie(c, STATE_COOKIE) ?? '';
   deleteCookie(c, STATE_COOKIE, { path: '/auth', secure: !isLocal(c.env) });
-  const [expected, encodedNext] = cookie.split('.');
-  const next = safeNext(encodedNext ? decodeURIComponent(encodedNext) : null);
   const state = c.req.query('state') ?? '';
   const code = c.req.query('code');
+  const stateOk = Boolean(expected && state && /^[0-9A-Za-z]{32}$/.test(state) && timingSafeEqual(expected, state));
+  const next = safeNext(stateOk ? await new LoginStateRepo(c.env.DB).take(state) : null);
   if (c.req.query('error')) return c.redirect(`/login?error=github_denied&next=${encodeURIComponent(next)}`);
-  if (!expected || !state || !code || !timingSafeEqual(expected, state) || !githubConfigured(c.env)) {
+  if (!stateOk || !code || !githubConfigured(c.env)) {
     return c.redirect(`/login?error=state_mismatch&next=${encodeURIComponent(next)}`);
   }
 

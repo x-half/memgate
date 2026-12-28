@@ -20,6 +20,14 @@
     { "binding": "OAUTH_KV", "id": "05687384a12541ae9cbbe41f55c4bc8b" }
   ],
   "triggers": { "crons": ["17 3 * * *"] },
+  // Per-minute limits without D1 writes (approximate, per Cloudflare location). namespace_id only
+  // has to be unique within your Cloudflare account. Strict quotas live in D1.
+  "ratelimits": [
+    { "name": "RL_TOKEN_WRITE", "namespace_id": "47101", "simple": { "limit": 60, "period": 60 } },
+    { "name": "RL_TOKEN_READ", "namespace_id": "47102", "simple": { "limit": 600, "period": 60 } },
+    { "name": "RL_USER_WRITE", "namespace_id": "47103", "simple": { "limit": 120, "period": 60 } },
+    { "name": "RL_INIT", "namespace_id": "47104", "simple": { "limit": 30, "period": 60 } }
+  ],
   "vars": {
     "PUBLIC_URL": "https://memgate.half-snow-3.workers.dev",
     "REPO_URL": "https://github.com/x-half/memgate"

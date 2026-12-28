@@ -201,7 +201,9 @@ async function brief(args: unknown, repo: MemoryRepo): Promise<ToolResult> {
   }
   return ok(lines.join('\n'), {
     total,
-    topics: topics.map((t) => ({ topic: t.topic, count: t.count, updated_at: new Date(t.updated_at).toISOString() })),
+    // Same budget as the text: clients that hand structured content to the model must not get every topic.
+    topic_count: topics.length,
+    topics: topics.slice(0, 8).map((t) => ({ topic: t.topic, count: t.count })),
     recent: recent.map((m) => ({ id: m.id, topic: m.topic, title: m.title, updated_at: new Date(m.updated_at).toISOString() })),
   });
 }

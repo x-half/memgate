@@ -33,7 +33,8 @@ api.get('/config', (c) =>
 
 // Everything below requires a session; mutating verbs (POST/PUT/PATCH/DELETE) also require CSRF.
 api.use('*', async (c, next) => {
-  if (c.req.path.endsWith('/config') || c.req.path.endsWith('/session')) return next();
+  // Exact paths only: these two routes are public (GET) and answer by themselves.
+  if ((c.req.path === '/api/config' || c.req.path === '/api/session') && c.req.method === 'GET') return next();
   const s = await loadSession(c);
   if (!s) return c.json({ error: 'unauthorized', message: 'Sign in required' }, 401);
   c.set('session', s);
@@ -91,7 +92,8 @@ api.get('/memories', async (c) => {
   const status = c.req.query('status') === 'archived' ? 'archived' : 'active';
   const topicQ = c.req.query('topic');
   const topic = topicQ && TOPIC_RE.test(topicQ) ? topicQ : undefined;
-  const q = (c.req.query('q') ?? '').trim().slice(0, LIMITS.queryMax);
+  // eslint-disable-next-line no-control-regex
+  const q = (c.req.query('q') ?? '').replace(/[\u0000-\u001F\u007F]/g, ' ').trim().slice(0, LIMITS.queryMax);
   const limit = Math.min(Math.max(Number(c.req.query('limit')) || 30, 1), 100);
   if (q) {
     const { memories } = await repo.search(q, { topic, limit: 100, status });
@@ -190,10 +192,16 @@ async function liveGrantTokenIds(env: AppEnv['Bindings'], userId: string): Promi
 api.get('/tokens', async (c) => {
   const s = c.get('session');
   const repo = new TokenRepo(c.env.DB, s.user.id);
+  let tokens = await repo.list();
   // Reconcile OAuth rows whose grant ended outside the console (re-auth, code replay, expiry).
-  const live = await liveGrantTokenIds(c.env, s.user.id);
-  if (live) await repo.reconcileOAuth(live);
-  const tokens = await repo.list();
+  // Listing grants is a KV list (1,000/day on the free plan), so it only runs when the user has
+  // a live OAuth row past the grace window, and at most once per oauthReconcileEveryMs.
+  const now = Date.now();
+  const candidates = tokens.some((t) => t.kind === 'oauth' && !t.revoked_at && t.created_at < now - LIMITS.oauthReconcileGraceMs);
+  if (candidates && (await rateLimitHit(c.env.DB, `reconcile:${s.user.id}`, 1, LIMITS.oauthReconcileEveryMs)).ok) {
+    const live = await liveGrantTokenIds(c.env, s.user.id);
+    if (live && (await repo.reconcileOAuth(live)).length) tokens = await repo.list();
+  }
   return c.json({ tokens: tokens.map(tokenJson) });
 });
 
@@ -215,16 +223,20 @@ api.post('/tokens', async (c) => {
   }
 });
 
-/** Revoke OAuth grants issued for a console token row (or all of a user's grants). */
-async function revokeOAuthGrants(env: AppEnv['Bindings'], userId: string, tokenId?: string) {
-  let cursor: string | undefined;
-  do {
-    const page = await env.OAUTH_PROVIDER.listUserGrants(userId, { cursor });
-    for (const g of page.items) {
-      if (!tokenId || g.metadata?.tokenId === tokenId) await env.OAUTH_PROVIDER.revokeGrant(g.id, userId);
-    }
-    cursor = page.cursor;
-  } while (cursor);
+/** Best effort: revoke OAuth grants issued for a console token row (or all of a user's grants). Never throws. */
+async function revokeOAuthGrants(env: AppEnv['Bindings'], userId: string, tokenId?: string): Promise<void> {
+  try {
+    let cursor: string | undefined;
+    do {
+      const page = await env.OAUTH_PROVIDER.listUserGrants(userId, { cursor });
+      for (const g of page.items) {
+        if (!tokenId || g.metadata?.tokenId === tokenId) await env.OAUTH_PROVIDER.revokeGrant(g.id, userId).catch((e) => console.error('revokeGrant failed', e));
+      }
+      cursor = page.cursor;
+    } while (cursor);
+  } catch (e) {
+    console.error('revokeOAuthGrants failed (D1 revocation already in force)', e);
+  }
 }
 
 api.delete('/tokens/:id', async (c) => {
@@ -234,7 +246,9 @@ api.delete('/tokens/:id', async (c) => {
   if (!(await consoleWriteAllowed(c, s.user.id))) return c.json({ error: 'rate_limited' }, 429);
   const row = await repo.revoke(id);
   if (!row) return c.json({ error: 'not_found' }, 404);
-  if (row.kind === 'oauth') await revokeOAuthGrants(c.env, s.user.id, row.id);
+  // D1 is authoritative: /mcp and token refresh re-check the row, so the revocation is already in
+  // force. Removing the KV grants is clean-up and must not turn a done revocation into a 500.
+  if (row.kind === 'oauth') c.executionCtx.waitUntil(revokeOAuthGrants(c.env, s.user.id, row.id));
   return c.json({ ok: true, info: tokenJson(row) });
 });
 
@@ -263,8 +277,10 @@ api.delete('/account', async (c) => {
   const body = (await c.req.json().catch(() => ({}))) as { confirm?: unknown };
   const expected = s.user.github_login ?? s.user.id;
   if (body.confirm !== expected) return c.json({ error: 'invalid', message: `Type ${expected} to confirm` }, 400);
-  await revokeOAuthGrants(c.env, s.user.id);
+  // Delete in D1 first (chunked; interrupted runs can be repeated). Without the D1 rows no OAuth
+  // grant can reach /mcp or refresh, so KV clean-up is best effort and never blocks deletion.
   await new UserRepo(c.env.DB).deleteAccount(s.user.id);
+  c.executionCtx.waitUntil(revokeOAuthGrants(c.env, s.user.id));
   clearSessionCookie(c);
   return c.json({ ok: true });
 });

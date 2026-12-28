@@ -15,6 +15,14 @@ export interface Env {
   DEV_LOGIN?: string;
   /** Optional link shown on the site. */
   REPO_URL?: string;
+  /**
+   * Workers Rate Limiting bindings (no D1 writes). Optional: when absent (older deployments,
+   * self-hosters who removed them) the D1 fixed-window counter is used instead.
+   */
+  RL_TOKEN_WRITE?: RateLimit;
+  RL_TOKEN_READ?: RateLimit;
+  RL_USER_WRITE?: RateLimit;
+  RL_INIT?: RateLimit;
 }
 
 /** What an authenticated /mcp request carries (from the mg_sk_ resolver or the OAuth grant). */

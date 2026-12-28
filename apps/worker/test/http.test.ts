@@ -87,12 +87,12 @@ describe('MCP protocol (legacy era)', () => {
     const read = (await (await rpc(tokA, call(4, 'memory_read_topic', { topic: 'food' }), h)).json()) as { result: { content: { text: string }[] } };
     expect(read.result.content[0]!.text).toContain('via Claude Code');
 
-    // Without a session, the token's last client is used.
+    // Without a session, a shared bearer token does not borrow its last client's name (L5).
     const up2 = (await (await rpc(tokA, call(5, 'memory_upsert', { topic: 'food', title: '茶', content: '喜欢乌龙茶' }))).json()) as {
       result: { structuredContent: { id: string } };
     };
     const read2 = (await (await rpc(tokA, call(6, 'memory_search', { query: '乌龙茶' }))).json()) as { result: { content: { text: string }[] } };
-    expect(read2.result.content[0]!.text).toContain('via Claude Code');
+    expect(read2.result.content[0]!.text).toContain('via unknown (token alice-cli)');
     expect(up2.result.structuredContent.id).not.toBe(id);
 
     const ping = (await (await rpc(tokA, { jsonrpc: '2.0', id: 7, method: 'ping' }, h)).json()) as { result: object };
@@ -416,13 +416,18 @@ describe('OAuth token rows', () => {
     // Inside the grace window the row is left alone (grant listings are eventually consistent).
     row = (await listTokens(carol)).find((t) => t.id === row.id)!;
     expect(row.revokedAt).toBeNull();
-    // Past the window it is reconciled to revoked, with an audit entry.
+    // Past the window it is reconciled to revoked, with an audit entry. Reconciliation (a KV
+    // list) runs at most once per 5 minutes per user: inside that window nothing changes yet.
     await db.prepare(`UPDATE agent_tokens SET created_at = created_at - 600000 WHERE id = ?`).bind(row.id).run();
+    row = (await listTokens(carol)).find((t) => t.id === row.id)!;
+    expect(row.revokedAt).toBeNull();
+    await db.prepare(`DELETE FROM rate_limits WHERE key LIKE 'reconcile:%'`).run();
     row = (await listTokens(carol)).find((t) => t.id === row.id)!;
     expect(row.revokedAt).not.toBeNull();
     const audit = (await (await fetchW('/api/audit', { headers: { Cookie: carol.cookie } })).json()) as { events: { action: string; clientName: string }[] };
     expect(audit.events[0]).toMatchObject({ action: 'oauth_ended', clientName: 'Replay Client' });
     // Idempotent: a second listing adds no further audit rows.
+    await db.prepare(`DELETE FROM rate_limits WHERE key LIKE 'reconcile:%'`).run();
     await listTokens(carol);
     const audit2 = (await (await fetchW('/api/audit', { headers: { Cookie: carol.cookie } })).json()) as { events: { action: string }[] };
     expect(audit2.events.filter((e) => e.action === 'oauth_ended')).toHaveLength(1);

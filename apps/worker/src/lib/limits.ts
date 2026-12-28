@@ -13,9 +13,33 @@ export const LIMITS = {
   searchMax: 20,
   readTopicMax: 50,
   activeMemoriesPerUser: 2000,
+  /** Active + archived: archiving does not free storage. */
+  totalMemoriesPerUser: 5000,
+  /** UTF-8 bytes of topic + title + content + tags across all of a user's memories. */
+  storageBytesPerUser: 10 * 1024 * 1024,
+  /** Active bearer tokens + active OAuth authorizations. */
   activeTokensPerUser: 25,
+  /** Token rows kept per user, revoked ones included; the oldest revoked rows are pruned beyond this. */
+  tokenRowsPerUser: 60,
+  /** Per token (Workers Rate Limiting binding, per location; D1 counter when the binding is absent). */
   writesPerMinute: 60,
   readsPerMinute: 600,
+  /** Per user across all tokens. */
+  userWritesPerMinute: 120,
+  /** Strict daily cap per user (D1 counter). */
+  userWritesPerDay: 2000,
+  initializePerMinute: 30,
+  mcpSessionsPerToken: 20,
+  consoleSessionsPerUser: 10,
+  /** Audit retention: rows older than this, or beyond the per-user cap (oldest first), are pruned daily. */
+  auditRetentionDays: 180,
+  auditMaxPerUser: 50000,
+  /** Rows deleted per statement when deleting an account or pruning, so no statement runs long. */
+  deleteChunk: 2000,
+  /** Minimum gap between OAuth grant reconciliations (a KV list) per user. */
+  oauthReconcileEveryMs: 5 * 60 * 1000,
+  /** last_used_at is written at most this often per token. */
+  touchEveryMs: 10 * 60 * 1000,
   registrationsPerHourPerIp: 30,
   consoleWritesPerMinute: 30,
   sessionTtlMs: 30 * 24 * 3600 * 1000,
