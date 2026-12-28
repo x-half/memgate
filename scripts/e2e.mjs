@@ -12,7 +12,9 @@
  * is reconciled to revoked.
  *
  * Covers: official MCP SDK client over Streamable HTTP; the memgate-cli stdio bridge; the
- * OAuth 2.1 flow (DCR → authorize with PKCE → consent → token → /mcp → refresh → revoke).
+ * OAuth 2.1 flow (DCR → authorize with PKCE → consent → token → /mcp → refresh → revoke);
+ * memgate-cli login (loopback + device), whoami, stored-credential bridge, logout, setup;
+ * the MCP SDK's own OAuth client (auth()) end to end.
  */
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
@@ -346,6 +348,264 @@ if (!cookie) {
     });
   }
   await oauthSdk?.close().catch(() => {});
+}
+
+// ---------------------------------------------------------------------------
+console.log('\n[4] memgate-cli login / whoami / bridge with stored credentials / logout');
+if (!cookie) {
+  console.log('  (skipped: no console session; set MG_COOKIE)');
+} else {
+  const { spawn } = await import('node:child_process');
+  const fs = await import('node:fs');
+  const os = await import('node:os');
+  const cfgDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mg-e2e-cfg-'));
+  const credFile = path.join(cfgDir, 'credentials.json');
+  const cliEnv = { ...process.env, MEMGATE_CONFIG_DIR: cfgDir, MEMGATE_LANG: 'en', MEMGATE_TOKEN: '', MEMGATE_URL: '' };
+  delete cliEnv.MEMGATE_TOKEN;
+  delete cliEnv.MEMGATE_URL;
+  delete cliEnv.SSH_CONNECTION;
+  delete cliEnv.SSH_CLIENT;
+  delete cliEnv.SSH_TTY;
+  delete cliEnv.CI;
+  cliEnv.DISPLAY = cliEnv.DISPLAY || ':0';
+  /** Runs the CLI; resolves {code, out} on exit, and calls onLine for every stdout line as it arrives. */
+  const runCli = (args, onLine = () => {}) =>
+    new Promise((resolve) => {
+      const child = spawn(process.execPath, [CLI, ...args, '--url', BASE], { env: cliEnv, stdio: ['ignore', 'pipe', 'pipe'] });
+      let out = '';
+      let buf = '';
+      child.stdout.on('data', (d) => {
+        out += d;
+        buf += d;
+        let i;
+        while ((i = buf.indexOf('\n')) >= 0) {
+          onLine(buf.slice(0, i));
+          buf = buf.slice(i + 1);
+        }
+      });
+      child.stderr.on('data', (d) => (out += d));
+      const timer = setTimeout(() => child.kill(), 90_000);
+      child.on('exit', (code) => {
+        clearTimeout(timer);
+        resolve({ code, out });
+      });
+    });
+  const csrfOf = (html) => /name="csrf" value="([^"]+)"/.exec(html)?.[1];
+  const mcpStatus = async (tok) =>
+    (
+      await fetch(MCP, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${tok}`, 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'memory_brief', arguments: {} } }),
+      })
+    ).status;
+  /** Plays the browser: opens /cli/authorize with the session, clicks 授权, follows the loopback redirect. */
+  async function browserApprove(authorizeUrl, decision = 'approve') {
+    const u = new URL(authorizeUrl);
+    assert.equal(u.origin, BASE);
+    const anon = await fetch(u, { redirect: 'manual' });
+    assert.equal(anon.status, 302, 'signed-out browser goes to login');
+    assert.match(anon.headers.get('location'), /^\/login\?next=%2Fcli%2Fauthorize/);
+    const page = await fetch(u, { headers: { cookie }, redirect: 'manual' });
+    assert.equal(page.status, 200);
+    const html = await page.text();
+    assert.ok(html.includes('memgate-cli') && html.includes(u.searchParams.get('device')), 'consent shows the device');
+    const form = new URLSearchParams({ csrf: csrfOf(html), port: u.searchParams.get('port'), state: u.searchParams.get('state'), code_challenge: u.searchParams.get('code_challenge'), device: u.searchParams.get('device'), client: u.searchParams.get('client'), decision });
+    const noCsrf = await fetch(`${BASE}/cli/authorize`, { method: 'POST', headers: { cookie, 'content-type': 'application/x-www-form-urlencoded', origin: BASE }, body: new URLSearchParams({ ...Object.fromEntries(form), csrf: 'x' }), redirect: 'manual' });
+    assert.equal(noCsrf.status, 403, 'CSRF enforced');
+    const post = await fetch(`${BASE}/cli/authorize`, { method: 'POST', headers: { cookie, 'content-type': 'application/x-www-form-urlencoded', origin: BASE }, body: form, redirect: 'manual' });
+    assert.equal(post.status, 302);
+    const loc = new URL(post.headers.get('location'));
+    assert.equal(loc.hostname, '127.0.0.1');
+    const cb = await fetch(loc, { redirect: 'manual' });
+    return { loc, cb: cb.status, done: cb.headers.get('location') };
+  }
+
+  let cliToken;
+  await step('login (loopback): browser approve → CLI exchanges code+verifier → credentials 0600', async () => {
+    let seen;
+    const run = runCli(['login', '--no-browser'], (line) => {
+      const m = /(https?:\/\/\S+\/cli\/authorize\?\S+)/.exec(line);
+      if (m && !seen) seen = browserApprove(m[1]);
+    });
+    const r = await run;
+    assert.equal(r.code, 0, r.out);
+    const b = await seen;
+    assert.equal(b.cb, 302);
+    assert.equal(b.done, `${BASE}/cli/done?status=ok`);
+    assert.match(r.out, /Signed in as @/);
+    assert.ok(!r.out.includes('mg_sk_'), 'token never printed');
+    const st = fs.statSync(credFile);
+    if (process.platform !== 'win32') assert.equal(st.mode & 0o777, 0o600);
+    const creds = JSON.parse(fs.readFileSync(credFile, 'utf8'));
+    cliToken = creds.servers[BASE].token;
+    assert.match(cliToken, /^mg_sk_[0-9A-Za-z]{43}$/);
+    assert.equal(await mcpStatus(cliToken), 200);
+  });
+  await step('console lists the CLI token and the audit log has cli_login', async () => {
+    const list = await (await consoleApi('/tokens')).json();
+    assert.ok(list.tokens.some((t) => t.name.startsWith('CLI · ') && !t.revokedAt));
+    const audit = await (await consoleApi('/audit?limit=20')).json();
+    assert.ok(audit.events.some((e) => e.action === 'cli_login' && e.detail?.via === 'cli_loopback'));
+  });
+  await step('whoami uses the stored credentials', async () => {
+    const r = await runCli(['whoami']);
+    assert.equal(r.code, 0, r.out);
+    assert.match(r.out, /Signed in as @/);
+    assert.match(r.out, /CLI · /);
+  });
+  await step('bridge with no MEMGATE_TOKEN uses the stored sign-in and keeps the client identity', async () => {
+    const c = new Client({ name: 'e2e-stored-creds', version: '1.0.0' });
+    const env = { ...cliEnv };
+    await c.connect(new StdioClientTransport({ command: process.execPath, args: [CLI], env, stderr: 'pipe' }));
+    const u = await c.callTool({ name: 'memory_upsert', arguments: { topic, title: 'CLI 登录写入', content: '通过 memgate-cli login 保存的凭据写入。' } });
+    assert.ok(!u.isError, text(u));
+    const r = await c.callTool({ name: 'memory_read_topic', arguments: { topic } });
+    assert.ok(text(r).includes('via e2e-stored-creds'), text(r));
+    await c.callTool({ name: 'memory_archive', arguments: { id: u.structuredContent.id, reason: 'e2e cleanup' } });
+    await c.close();
+  });
+  await step('a loopback code is single use and bound to the PKCE verifier', async () => {
+    const v = crypto.randomBytes(32).toString('base64url');
+    const challenge = crypto.createHash('sha256').update(v).digest('base64url');
+    const q = new URLSearchParams({ port: '49999', state: `st_${RUN}_0123456789`, code_challenge: challenge, code_challenge_method: 'S256', device: `e2e-${RUN}`, client: 'memgate-cli e2e' });
+    const page = await (await fetch(`${BASE}/cli/authorize?${q}`, { headers: { cookie } })).text();
+    const post = await fetch(`${BASE}/cli/authorize`, { method: 'POST', headers: { cookie, 'content-type': 'application/x-www-form-urlencoded', origin: BASE }, body: new URLSearchParams({ ...Object.fromEntries(q), csrf: csrfOf(page), decision: 'approve' }), redirect: 'manual' });
+    const code = new URL(post.headers.get('location')).searchParams.get('code');
+    const ex = (verifier) => fetch(`${BASE}/cli/token`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ grant_type: 'authorization_code', code, code_verifier: verifier }) });
+    const bad = await ex(crypto.randomBytes(32).toString('base64url'));
+    assert.equal((await bad.json()).error, 'invalid_grant');
+    const late = await ex(v);
+    assert.equal((await late.json()).error, 'invalid_grant', 'burned by the failed attempt');
+  });
+  await step('logout revokes the token server-side and deletes the file', async () => {
+    const r = await runCli(['logout']);
+    assert.equal(r.code, 0, r.out);
+    assert.match(r.out, /Signed out/);
+    assert.equal(await mcpStatus(cliToken), 401);
+    assert.ok(!fs.existsSync(credFile));
+    const audit = await (await consoleApi('/audit?limit=20')).json();
+    assert.ok(audit.events.some((e) => e.action === 'cli_logout'));
+  });
+  await step('bridge without any sign-in answers with a clear MCP error', async () => {
+    const c = new Client({ name: 'e2e-signed-out', version: '1.0.0' });
+    await c.connect(new StdioClientTransport({ command: process.execPath, args: [CLI], env: { ...cliEnv }, stderr: 'pipe' }));
+    await assert.rejects(c.listTools(), /memgate-cli login/);
+    await c.close();
+  });
+  await step('login --device: code shown → approved on /device → CLI receives the token', async () => {
+    let approving;
+    const r = await runCli(['login', '--device'], (line) => {
+      const m = /Enter the code:\s+([A-Z]{4}-[A-Z]{4})/.exec(line);
+      if (m && !approving) {
+        approving = (async () => {
+          const page = await fetch(`${BASE}/device?code=${m[1]}`, { headers: { cookie } });
+          assert.equal(page.status, 200);
+          const html = await page.text();
+          assert.ok(html.includes(m[1]));
+          const post = await fetch(`${BASE}/device`, { method: 'POST', headers: { cookie, 'content-type': 'application/x-www-form-urlencoded', origin: BASE }, body: new URLSearchParams({ csrf: csrfOf(html), code: m[1], decision: 'approve' }) });
+          assert.equal(post.status, 200);
+        })();
+      }
+    });
+    await approving;
+    assert.equal(r.code, 0, r.out);
+    const creds = JSON.parse(fs.readFileSync(credFile, 'utf8'));
+    const tok = creds.servers[BASE].token;
+    assert.equal(await mcpStatus(tok), 200);
+    const out = await runCli(['logout']);
+    assert.equal(out.code, 0, out.out);
+    assert.equal(await mcpStatus(tok), 401);
+  });
+  await step('setup --yes in a fake home: signs in, writes Cursor + Codex configs without the token', async () => {
+    const fakeHome = fs.mkdtempSync(path.join(os.tmpdir(), 'mg-e2e-home-'));
+    fs.mkdirSync(path.join(fakeHome, '.cursor'));
+    fs.mkdirSync(path.join(fakeHome, '.codex'));
+    fs.writeFileSync(path.join(fakeHome, '.cursor', 'mcp.json'), JSON.stringify({ mcpServers: { other: { command: 'x' } } }));
+    const saved = { HOME: cliEnv.HOME, PATH: cliEnv.PATH };
+    cliEnv.HOME = fakeHome;
+    cliEnv.USERPROFILE = fakeHome;
+    cliEnv.PATH = path.dirname(process.execPath); // no `claude` / `codex` binaries
+    let seen;
+    const r = await runCli(['setup', '--yes', '--no-browser'], (line) => {
+      const m = /(https?:\/\/\S+\/cli\/authorize\?\S+)/.exec(line);
+      if (m && !seen) seen = browserApprove(m[1]);
+    });
+    await seen;
+    Object.assign(cliEnv, saved);
+    assert.equal(r.code, 0, r.out);
+    const cursor = JSON.parse(fs.readFileSync(path.join(fakeHome, '.cursor', 'mcp.json'), 'utf8'));
+    assert.deepEqual(cursor.mcpServers.other, { command: 'x' });
+    assert.equal(cursor.mcpServers.memgate.command, 'npx');
+    assert.deepEqual(cursor.mcpServers.memgate.env, { MEMGATE_URL: MCP });
+    const codex = fs.readFileSync(path.join(fakeHome, '.codex', 'config.toml'), 'utf8');
+    assert.match(codex, /\[mcp_servers\.memgate\]/);
+    assert.ok(!JSON.stringify(cursor).includes('mg_sk_') && !codex.includes('mg_sk_') && !r.out.includes('mg_sk_'));
+    assert.match(r.out, /Connection works/);
+    const out = await runCli(['logout']);
+    assert.equal(out.code, 0, out.out);
+  });
+}
+
+// ---------------------------------------------------------------------------
+console.log('\n[5] MCP SDK OAuth client (discovery + DCR + PKCE) as Claude Code / Cursor / Codex do it');
+if (!cookie) {
+  console.log('  (skipped: no console session; set MG_COOKIE)');
+} else {
+  const { auth } = await import('@modelcontextprotocol/sdk/client/auth.js');
+  const store = {};
+  let authorizeUrl;
+  const provider = {
+    get redirectUrl() {
+      return 'http://127.0.0.1:33418/callback';
+    },
+    get clientMetadata() {
+      return { client_name: `E2E SDK ${RUN}`, redirect_uris: ['http://127.0.0.1:33418/callback'], grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'], token_endpoint_auth_method: 'none' };
+    },
+    state: () => `sdk-${RUN}`,
+    clientInformation: () => store.client,
+    saveClientInformation: (c) => (store.client = c),
+    tokens: () => store.tokens,
+    saveTokens: (t) => (store.tokens = t),
+    redirectToAuthorization: (u) => (authorizeUrl = u),
+    saveCodeVerifier: (v) => (store.verifier = v),
+    codeVerifier: () => store.verifier,
+  };
+  await step('SDK auth(): discovery → DCR → authorize URL with PKCE S256 + resource', async () => {
+    const r = await auth(provider, { serverUrl: MCP });
+    assert.equal(r, 'REDIRECT');
+    assert.ok(store.client?.client_id, 'registered');
+    assert.equal(authorizeUrl.searchParams.get('code_challenge_method'), 'S256');
+    assert.equal(authorizeUrl.searchParams.get('resource'), MCP);
+  });
+  await step('consent approve → SDK exchanges the code → SDK client calls /mcp with OAuth', async () => {
+    const page = await fetch(authorizeUrl, { headers: { cookie }, redirect: 'manual' });
+    assert.equal(page.status, 200);
+    const html = await page.text();
+    const handle = /name="handle" value="([^"]+)"/.exec(html)[1];
+    const consentCookies = page.headers.getSetCookie().map((c) => c.split(';')[0]);
+    const post = await fetch(`${BASE}/authorize`, {
+      method: 'POST',
+      headers: { cookie: [cookie, ...consentCookies].join('; '), 'content-type': 'application/x-www-form-urlencoded', origin: BASE },
+      body: new URLSearchParams({ handle, decision: 'approve' }),
+      redirect: 'manual',
+    });
+    assert.equal(post.status, 302);
+    const code = new URL(post.headers.get('location')).searchParams.get('code');
+    assert.equal(await auth(provider, { serverUrl: MCP, authorizationCode: code }), 'AUTHORIZED');
+    const c = new Client({ name: 'e2e-sdk-oauth', version: '1.0.0' });
+    await c.connect(new StreamableHTTPClientTransport(new URL(MCP), { authProvider: provider }));
+    const { tools } = await c.listTools();
+    assert.equal(tools.length, 5);
+    const w = await c.callTool({ name: 'memory_upsert', arguments: { topic, title: 'SDK OAuth 写入', content: '经由 SDK OAuth 客户端写入。' } });
+    assert.ok(!w.isError, text(w));
+    await c.callTool({ name: 'memory_archive', arguments: { id: w.structuredContent.id, reason: 'e2e cleanup' } });
+    await c.close();
+    const list = await (await consoleApi('/tokens')).json();
+    const row = list.tokens.find((t) => t.kind === 'oauth' && t.name === `E2E SDK ${RUN}`);
+    assert.ok(row, 'oauth row');
+    await consoleApi(`/tokens/${row.id}`, { method: 'DELETE' });
+  });
 }
 
 // ---------------------------------------------------------------------------
