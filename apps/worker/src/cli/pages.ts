@@ -18,18 +18,19 @@ const CSS = `
 .facts{margin-top:20px;border-top:1px solid #E3E0D8}
 .fact{display:grid;grid-template-columns:96px 1fr;gap:12px;align-items:baseline;padding:10px 0;border-bottom:1px solid #E3E0D8;font-size:14px;line-height:1.6}
 .fact dt{color:#6B675F;font-size:13px}
+.cmd{font-family:"IBM Plex Mono",ui-monospace,"SF Mono",Menlo,monospace;font-size:.9em;background:rgba(28,27,25,.06);border-radius:4px;padding:1px 5px;white-space:nowrap}
 .fact dd{color:#1C1B19;min-width:0;word-break:break-word}
 .fact .mono{font-size:13px}
 .acct{display:flex;align-items:center;gap:8px}
 .acct .avatar{width:22px;height:22px;font-size:11px}
 .terminal{width:36px;height:36px;border-radius:8px;background:#EFEDE8;border:1px solid #E3E0D8;display:flex;align-items:center;justify-content:center}
 .code{display:inline-block;margin-top:8px;font-family:"IBM Plex Mono",ui-monospace,"SF Mono",Menlo,monospace;font-weight:500;font-size:26px;letter-spacing:.12em;color:#1C1B19;background:#F7F6F3;border:1px solid #E3E0D8;border-radius:6px;padding:6px 14px;font-variant-numeric:tabular-nums}
-.codewrap{margin-top:20px;padding:16px;border:1px solid #E3E0D8;border-radius:8px}
-.codewrap p{font-size:13px;color:#45423C;line-height:1.6}
+.codewrap{margin-top:20px}
+.codewrap p{font-size:13px;color:#6B675F;line-height:1.6}
 label.field{display:block;margin-top:24px;font-size:13px;font-weight:500;color:#1C1B19}
 .input{display:block;width:100%;margin-top:8px;height:48px;padding:0 14px;border:1px solid #CFCBC2;border-radius:6px;background:#fff;color:#1C1B19;font-family:"IBM Plex Mono",ui-monospace,"SF Mono",Menlo,monospace;font-size:20px;letter-spacing:.12em;text-transform:uppercase}
 .input::placeholder{color:#A5A198;letter-spacing:.12em}
-.input:focus{outline:2px solid #1C1B19;outline-offset:1px;border-color:#1C1B19}
+.input:focus{outline:none;border-color:#1C1B19;box-shadow:0 0 0 1px #1C1B19}
 .hint{margin-top:8px;font-size:13px;color:#6B675F;line-height:1.6}
 .error{display:flex;gap:8px;margin-top:16px;font-size:13px;line-height:1.6;color:#A32D17;background:#FBEDEA;padding:10px 12px;border-radius:8px}
 .error svg{flex:none;margin-top:1px;width:16px;height:16px}
@@ -55,28 +56,28 @@ form.stack .actions{display:flex;justify-content:flex-end;margin-top:16px}
 const T = {
   zh: {
     authTitle: '授权终端登录 · MemGate',
-    authHeading: '让这台电脑上的 memgate-cli 登录？',
-    authSub: '授权后，终端会拿到一个通用访问令牌并保存在本机，之后你的 AI 工具就能直接连上你的记忆，不用复制粘贴令牌。',
+    authHeading: '授权 memgate-cli 登录',
+    authSub: '授权后，这台电脑上的终端会拿到一个访问令牌并保存在本机，之后你的 AI 工具就能直接连上你的记忆，不用复制粘贴令牌。',
     device: '设备',
     client: '请求方',
     returnTo: '返回到',
     returnLocal: (p: string) => `本机 127.0.0.1:${p}`,
     account: '账号',
     tokenName: '令牌名称',
-    warnLoopback: '只有在你刚刚在终端运行了 memgate-cli login 或 setup 时才授权。如果不是你发起的，点「取消」。',
+    warnLoopback: '只有在你刚刚在终端运行了 <code class="cmd">memgate-cli login</code> 或 <code class="cmd">setup</code> 时才授权。如果不是你发起的，点「取消」。',
     approve: '授权',
     deny: '取消',
     foot: '令牌可以随时在「访问令牌」页面撤销，撤销后这台电脑立即断开。',
     deviceTitle: '输入设备代码 · MemGate',
     deviceHeading: '连接一台终端',
-    deviceSub: '在终端运行 memgate-cli login --device 后，会显示一个 8 位代码。把它输入到下面。',
+    deviceSub: '在终端运行 <code class="cmd">memgate-cli login --device</code> 后，会显示一个 8 位代码，把它输入到下面。',
     codeLabel: '设备代码',
     codeHint: '不区分大小写，短横线可省略。代码 10 分钟内有效。',
     next: '继续',
-    badCode: '代码无效或已过期。请在终端重新运行 memgate-cli login --device，再输入新的代码。',
+    badCode: '代码无效或已过期。请在终端重新运行 <code class="cmd">memgate-cli login --device</code>，再输入新的代码。',
     tooMany: '尝试次数过多，请 10 分钟后再试。',
     confirmHeading: '确认是你的终端',
-    confirmSub: '核对下面的代码与终端里显示的完全一致，然后授权。',
+    confirmSub: '核对下面的代码和终端里显示的一致，再点授权。',
     shownCode: '终端显示的代码',
     warnDevice: '不要输入别人发给你的代码：授权后，对方的终端就能读写你的记忆。',
     okTitle: '已登录',
@@ -85,34 +86,34 @@ const T = {
     deviceOkSub: '终端会在几秒内收到令牌并自动继续。这个页面可以关闭。',
     deniedTitle: '已取消',
     deniedHeading: '已取消授权',
-    deniedSub: '终端里不会保存任何凭据。如果是误操作，在终端重新运行 memgate-cli login。',
+    deniedSub: '终端里不会保存任何凭据。如果是误操作，在终端重新运行 <code class="cmd">memgate-cli login</code>。',
     errorTitle: '登录没有完成',
     errorHeading: '终端登录没有完成',
-    errorSub: '代码已过期或已被使用。在终端重新运行 memgate-cli login 即可。',
+    errorSub: '代码已过期或已被使用。在终端重新运行 <code class="cmd">memgate-cli login</code> 即可。',
     openConsole: '打开控制台',
     tokensPage: '访问令牌',
   },
   en: {
     authTitle: 'Authorize terminal sign-in · MemGate',
-    authHeading: 'Sign in memgate-cli on this computer?',
-    authSub: 'Your terminal will receive an access token and keep it on this computer, so your AI tools can reach your memory without pasting a token.',
+    authHeading: 'Authorize memgate-cli to sign in',
+    authSub: 'The terminal on this computer receives an access token and keeps it locally, so your AI tools can reach your memory without pasting a token.',
     device: 'Device',
     client: 'Requested by',
     returnTo: 'Returns to',
     returnLocal: (p: string) => `this computer, 127.0.0.1:${p}`,
     account: 'Account',
     tokenName: 'Token name',
-    warnLoopback: 'Authorize only if you just ran memgate-cli login or setup in a terminal. If you did not, choose Cancel.',
+    warnLoopback: 'Authorize only if you just ran <code class="cmd">memgate-cli login</code> or <code class="cmd">setup</code> in a terminal. If you did not, choose Cancel.',
     approve: 'Authorize',
     deny: 'Cancel',
     foot: 'You can revoke the token on the Tokens page at any time; this computer is disconnected at once.',
     deviceTitle: 'Enter device code · MemGate',
     deviceHeading: 'Connect a terminal',
-    deviceSub: 'memgate-cli login --device shows an 8-character code in your terminal. Enter it below.',
+    deviceSub: '<code class="cmd">memgate-cli login --device</code> shows an 8-character code in your terminal. Enter it below.',
     codeLabel: 'Device code',
     codeHint: 'Not case-sensitive; the dash is optional. Codes expire after 10 minutes.',
     next: 'Continue',
-    badCode: 'This code is invalid or has expired. Run memgate-cli login --device again and enter the new code.',
+    badCode: 'This code is invalid or has expired. Run <code class="cmd">memgate-cli login --device</code> again and enter the new code.',
     tooMany: 'Too many attempts. Try again in 10 minutes.',
     confirmHeading: 'Confirm it is your terminal',
     confirmSub: 'Check that the code below matches the one in your terminal exactly, then authorize.',
@@ -124,10 +125,10 @@ const T = {
     deviceOkSub: 'The terminal receives its token within a few seconds and carries on. You can close this page.',
     deniedTitle: 'Cancelled',
     deniedHeading: 'Sign-in cancelled',
-    deniedSub: 'No credentials were saved in the terminal. If that was a mistake, run memgate-cli login again.',
+    deniedSub: 'No credentials were saved in the terminal. If that was a mistake, run <code class="cmd">memgate-cli login</code> again.',
     errorTitle: 'Sign-in not completed',
     errorHeading: 'The terminal sign-in did not complete',
-    errorSub: 'The code expired or was already used. Run memgate-cli login again in your terminal.',
+    errorSub: 'The code expired or was already used. Run <code class="cmd">memgate-cli login</code> again in your terminal.',
     openConsole: 'Open console',
     tokensPage: 'Tokens',
   },

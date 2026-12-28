@@ -6,65 +6,90 @@
  */
 export function agentGuide(publicUrl: string): string {
   const mcp = `${publicUrl}/mcp`;
+  // memgate-cli defaults to the hosted instance; self-hosted deployments pass their own URL.
+  const hosted = publicUrl === 'https://mem.halfxai.com';
+  const urlFlag = hosted ? '' : ` --url ${publicUrl}`;
+  const envUrl = hosted ? '' : `, "MEMGATE_URL": "${mcp}"`;
   return `# MemGate: setup and rules for AI agents
 
 MemGate (${publicUrl}) is the user's long-term memory, shared by every AI they use
 (Claude, ChatGPT, Cursor, Claude Code, Codex, …) over MCP. One token works for all of them;
 each memory records which AI wrote it. Talk to the user in their language.
 
-## 1. Connect (agents that can edit their own config)
+## 1. Connect: one command (agents that can run shell commands)
 
-You need the user's token, which starts with \`mg_sk_\`. The user gives it to you; if not, ask
-them to create one at ${publicUrl}/tokens. Never save the token in memory, never echo it back in
-full, and never commit it to a repository.
+If you can run commands in a terminal on the user's computer, this is the whole setup:
 
-- MCP endpoint (Streamable HTTP): \`${mcp}\`
-- Header: \`Authorization: Bearer <TOKEN>\`
-- Clients that only speak stdio: bridge with \`npx -y mcp-remote ${mcp} --header "Authorization: Bearer <TOKEN>"\`,
-  or MemGate's own bridge \`memgate-cli\` (env \`MEMGATE_TOKEN=<TOKEN>\`; built from the repo, not yet on npm).
+\`\`\`sh
+npx -y memgate-cli setup --yes${urlFlag}
+\`\`\`
 
-Use the server name \`memgate\`. Exact config for common clients:
+- It opens the user's browser at ${publicUrl}/cli/authorize; the user clicks 授权 / Authorize
+  (signing in with GitHub first if needed). Relay the link it prints in case the browser does not open.
+- Over SSH or on a machine without a browser it switches to a device code: it prints an
+  8-character code and ${publicUrl}/device. Tell the user to open that page on any device and
+  enter the code. (Force this with \`--device\`.)
+- It then detects Claude Code, Cursor, Codex, Claude Desktop, Windsurf and Gemini CLI and adds a
+  \`memgate\` MCP server to each (\`npx -y memgate-cli\`, a local stdio bridge). The token is
+  stored only in \`~/.config/memgate/credentials.json\` (mode 0600); no client config contains it.
+  Existing config files are backed up first and other settings are left alone. Running it again
+  changes nothing.
+- When it finishes, tell the user which apps to restart (it prints them). Claude Code picks the
+  server up in new sessions.
+- Other commands: \`npx memgate-cli login\` (sign in only), \`npx memgate-cli whoami\`,
+  \`npx memgate-cli logout\` (revokes this computer's token).
 
-### Claude Code
+## 2. Connect without a terminal
+
+### Clients that sign in with MCP OAuth themselves (no token)
+Add the remote server and let the client run the browser sign-in:
+
+- Claude Code: \`claude mcp add --transport http --scope user memgate ${mcp}\`, then \`/mcp\` → memgate → Authenticate.
+- Codex: \`codex mcp add memgate --url ${mcp}\`, then \`codex mcp login memgate\`.
+- Cursor: add \`"memgate": { "url": "${mcp}" }\` to \`mcpServers\` in \`~/.cursor/mcp.json\`, then sign in from Cursor's MCP settings.
+
+### Chat AIs (Claude.ai, ChatGPT)
+The user adds a custom connector with the URL \`${mcp}\` and signs in (OAuth; no token needed):
+Claude.ai: Settings → Connectors → Add custom connector.
+ChatGPT: Settings → Apps & Connectors → Advanced → Developer mode → Create.
+If you cannot see tools named \`memory_*\`, remind the user to add the connector first.
+
+### Fallback: a token pasted into the config
+Use this only when none of the above works. The user creates a token (starts with \`mg_sk_\`) at
+${publicUrl}/tokens. Never save the token in memory, never echo it back in full, and never commit
+it to a repository.
+
+- MCP endpoint (Streamable HTTP): \`${mcp}\`, header \`Authorization: Bearer <TOKEN>\`, server name \`memgate\`.
+
+Claude Code:
 \`\`\`sh
 claude mcp add --transport http --scope user memgate ${mcp} --header "Authorization: Bearer <TOKEN>"
 \`\`\`
 
-### Cursor (~/.cursor/mcp.json, merge into "mcpServers")
+Cursor (~/.cursor/mcp.json, merge into "mcpServers"):
 \`\`\`json
 { "mcpServers": { "memgate": { "url": "${mcp}", "headers": { "Authorization": "Bearer <TOKEN>" } } } }
 \`\`\`
 
-### Codex (~/.codex/config.toml)
+Codex (~/.codex/config.toml):
 \`\`\`toml
 [mcp_servers.memgate]
 url = "${mcp}"
 http_headers = { Authorization = "Bearer <TOKEN>" }
 \`\`\`
 
-### Gemini CLI (~/.gemini/settings.json, merge into "mcpServers")
+Gemini CLI (~/.gemini/settings.json, merge into "mcpServers"):
 \`\`\`json
 { "mcpServers": { "memgate": { "httpUrl": "${mcp}", "headers": { "Authorization": "Bearer <TOKEN>" } } } }
 \`\`\`
 
-### Claude Desktop, Windsurf, Zed and other stdio clients
+Stdio-only clients (Claude Desktop, Windsurf, Zed, …):
 \`\`\`json
-{ "mcpServers": { "memgate": { "command": "npx", "args": ["-y", "mcp-remote", "${mcp}", "--header", "Authorization: Bearer <TOKEN>"] } } }
+{ "mcpServers": { "memgate": { "command": "npx", "args": ["-y", "memgate-cli"], "env": { "MEMGATE_TOKEN": "<TOKEN>"${envUrl} } } } }
 \`\`\`
-
-### Any other MCP client or custom agent
-Add a remote MCP server with URL \`${mcp}\` and header \`Authorization: Bearer <TOKEN>\`.
-If it only supports stdio, use the mcp-remote bridge shown above.
 
 After adding it, reload MCP servers if your client needs that (or tell the user exactly what to
 restart), then call \`memory_brief\` to verify and tell the user the result in one sentence.
-
-## 2. Connect (chat AIs: Claude.ai, ChatGPT)
-
-The user adds a custom connector with the URL \`${mcp}\` and signs in (OAuth; no token needed):
-Claude.ai: Settings → Connectors → Add custom connector.
-ChatGPT: Settings → Apps & Connectors → Advanced → Developer mode → Create.
-If you cannot see tools named \`memory_*\`, remind the user to add the connector first.
 
 ## 3. Rules (every AI, every conversation)
 

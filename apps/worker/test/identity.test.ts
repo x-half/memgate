@@ -196,6 +196,7 @@ describe('/agent.md', () => {
     const md = await r.text();
     expect(md).toContain('/mcp');
     expect(md).toContain('claude mcp add');
+    expect(md).toContain('npx -y memgate-cli setup --yes');
     expect(md).toContain('memory_upsert');
     expect(md).toContain('agent:');
     expect(md).not.toMatch(/mg_sk_[0-9A-Za-z]{43}/);
