@@ -192,10 +192,37 @@ function getProvider(env: Env): OAuthProvider<Env> {
   return provider;
 }
 
+const GH_SECRET_KEY = 'cfg:github_client_secret';
+let cachedGithubSecret: string | undefined;
+
+/** One-time setup: store the GitHub OAuth client secret in KV after checking it with GitHub. */
+async function setupGithubSecret(request: Request, env: Env): Promise<Response> {
+  const nonce = request.headers.get('X-Setup-Nonce') ?? '';
+  if (!env.SETUP_NONCE || request.method !== 'POST' || nonce.length < 32 || nonce !== env.SETUP_NONCE) return new Response('Not found', { status: 404 });
+  const secret = (request.headers.get('X-GitHub-Secret') ?? '').trim();
+  if (!env.GITHUB_CLIENT_ID || !/^[0-9a-f]{40}$/i.test(secret)) return Response.json({ ok: false, error: 'bad_input' }, { status: 400 });
+  // Valid client credentials answer 404 for an unknown token; wrong credentials answer 401.
+  const check = await fetch(`https://api.github.com/applications/${env.GITHUB_CLIENT_ID}/token`, {
+    method: 'POST',
+    headers: { Authorization: `Basic ${btoa(`${env.GITHUB_CLIENT_ID}:${secret}`)}`, Accept: 'application/vnd.github+json', 'User-Agent': 'MemGate', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ access_token: 'gho_' + '0'.repeat(36) }),
+  });
+  if (check.status === 401) return Response.json({ ok: false, error: 'github_rejected_credentials' }, { status: 401 });
+  await env.OAUTH_KV.put(GH_SECRET_KEY, secret);
+  cachedGithubSecret = secret;
+  return Response.json({ ok: true, github_check: check.status });
+}
+
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     if (!env.PUBLIC_URL) return new Response('PUBLIC_URL is not configured', { status: 500 });
     const url = new URL(request.url);
+    if (url.pathname === '/auth/setup-github') return setupGithubSecret(request, env);
+    if (!env.GITHUB_CLIENT_SECRET && env.GITHUB_CLIENT_ID) {
+      // Hosted instance: the client secret can live in KV (written once via /auth/setup-github).
+      cachedGithubSecret ??= (await env.OAUTH_KV.get(GH_SECRET_KEY)) ?? undefined;
+      if (cachedGithubSecret) env = { ...env, GITHUB_CLIENT_SECRET: cachedGithubSecret };
+    }
     // Legacy *.workers.dev host: send browsers and OAuth discovery to the canonical domain.
     // /mcp keeps answering there so existing bearer-token configs don't break.
     const canonical = new URL(env.PUBLIC_URL);

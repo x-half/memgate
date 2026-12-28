@@ -11,6 +11,8 @@ export interface Env {
   /** GitHub OAuth App credentials (Worker secrets). */
   GITHUB_CLIENT_ID?: string;
   GITHUB_CLIENT_SECRET?: string;
+  /** One-time nonce that enables POST /auth/setup-github (stores the GitHub client secret in KV). Unset = route disabled. */
+  SETUP_NONCE?: string;
   /** Set to "1" ONLY in local development to enable /auth/dev. Never in production. */
   DEV_LOGIN?: string;
   /** Optional link shown on the site. */
