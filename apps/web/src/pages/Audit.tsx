@@ -12,6 +12,8 @@ const ICON: Record<string, IconName> = {
   delete_by_user: 'trash',
   token_create: 'key',
   token_revoke: 'x',
+  cli_login: 'key',
+  cli_logout: 'x',
   oauth_grant: 'globe',
   oauth_ended: 'x',
 };

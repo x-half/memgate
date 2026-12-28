@@ -16,6 +16,8 @@ function safeNext(v: string | null) {
   return v;
 }
 
+const serverPage = (p: string) => p.startsWith('/authorize') || p.startsWith('/cli/') || p === '/device' || p.startsWith('/device?');
+
 export function Login() {
   const { t } = useI18n();
   const { config, user, loading } = useApp();
@@ -24,11 +26,13 @@ export function Login() {
   const next = safeNext(params.get('next'));
   const error = params.get('error');
   const forOAuth = next.startsWith('/authorize');
+  const forCli = next.startsWith('/cli/') || next === '/device' || next.startsWith('/device?');
   const open = signInOpen(config);
 
   useEffect(() => {
     if (!loading && user) {
-      if (next.startsWith('/authorize')) location.href = next;
+      // Server-rendered pages (OAuth consent, CLI sign-in) need a full navigation.
+      if (serverPage(next)) location.href = next;
       else navigate(next, true);
     }
   }, [loading, user, next]);
@@ -50,10 +54,10 @@ export function Login() {
             <h1 className="text-[22px] font-semibold">{t.login.title}</h1>
             <p className="mt-2 text-[14px] leading-[1.7] text-ink-2">{open === false ? t.login.notConfigured : t.login.sub}</p>
 
-            {forOAuth && (
+            {(forOAuth || forCli) && (
               <div className="mt-5 flex items-start gap-2 rounded-md bg-sunken px-3 py-2.5 text-[13px] leading-[1.6] text-ink-2">
                 <Icon name="link" className="mt-0.5 shrink-0 text-muted" />
-                <span>{t.login.continueTo}</span>
+                <span>{forCli ? t.login.continueCli : t.login.continueTo}</span>
               </div>
             )}
             {error && !(open === false && error === 'github_not_configured') && (
