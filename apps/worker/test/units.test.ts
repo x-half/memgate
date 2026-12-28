@@ -107,3 +107,25 @@ describe('dev login guard', () => {
     expect(devLoginEnabled(env('true', 'http://localhost:8787'))).toBe(false);
   });
 });
+
+describe('consent page (v3 design)', async () => {
+  const { renderConsent } = await import('../src/console/consent');
+  const html = renderConsent({
+    lang: 'zh',
+    details: { clientId: 'c1', clientName: '<b>Evil</b>', redirectHost: 'claude.ai', redirectIsLoopback: false, clientDomain: null } as never,
+    handle: 'h',
+    user: { id: 'u1', github_login: 'demo', display_name: null, avatar_url: null } as never,
+    nonce: 'n0',
+    langHref: '/authorize?ui_lang=en',
+  });
+  it('escapes the client name and keeps the can/cannot lists', () => {
+    expect(html).not.toContain('<b>Evil</b>');
+    expect(html).toContain('&#60;b&#62;Evil');
+    expect(html).toContain('class="cols"');
+  });
+  it('uses the new palette and same-origin fonts only', () => {
+    expect(html).not.toMatch(/#0071E3/i);
+    expect(html).toContain('#C23B1E');
+    expect(html).toContain('url(/fonts/ibm-plex-sans-latin-400-normal.woff2)');
+  });
+});
