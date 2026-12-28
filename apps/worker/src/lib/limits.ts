@@ -1,0 +1,25 @@
+/** Product limits. Kept in one place so docs, validation and tests agree. */
+export const LIMITS = {
+  maxBodyBytes: 64 * 1024,
+  titleMax: 120,
+  contentMax: 4000,
+  tagsMax: 10,
+  tagMax: 32,
+  topicMax: 48,
+  sessionIdMax: 128,
+  reasonMax: 200,
+  queryMax: 200,
+  searchDefault: 5,
+  searchMax: 20,
+  readTopicMax: 50,
+  activeMemoriesPerUser: 2000,
+  activeTokensPerUser: 25,
+  writesPerMinute: 60,
+  readsPerMinute: 600,
+  registrationsPerHourPerIp: 30,
+  consoleWritesPerMinute: 30,
+  sessionTtlMs: 30 * 24 * 3600 * 1000,
+  mcpSessionIdleMs: 7 * 24 * 3600 * 1000,
+  /** An OAuth row younger than this is never reconciled: KV grant listings are eventually consistent. */
+  oauthReconcileGraceMs: 120 * 1000,
+} as const;

@@ -1,0 +1,27 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "memgate",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": { "enabled": true },
+  "assets": {
+    "directory": "../web/dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/mcp", "/mcp/*", "/api/*", "/auth/*", "/authorize", "/token", "/register", "/.well-known/*", "/healthz"]
+  },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "memgate", "database_id": "fc9b96b5-1078-4ccf-8a00-60fca59e19b3", "migrations_dir": "migrations" }
+  ],
+  "kv_namespaces": [
+    { "binding": "OAUTH_KV", "id": "05687384a12541ae9cbbe41f55c4bc8b" }
+  ],
+  "triggers": { "crons": ["17 3 * * *"] },
+  "vars": {
+    "PUBLIC_URL": "https://memgate.half-snow-3.workers.dev",
+    "REPO_URL": "https://github.com/x-half/memgate"
+  }
+}

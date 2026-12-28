@@ -1,0 +1,53 @@
+{
+  "name": "memgate-cli",
+  "version": "0.1.0",
+  "description": "Local stdio MCP server that connects desktop AI agents (Claude Desktop, Cursor, Codex, …) to your MemGate shared memory.",
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "memory",
+    "ai",
+    "claude",
+    "cursor",
+    "codex",
+    "memgate"
+  ],
+  "license": "MIT",
+  "author": "x-half",
+  "homepage": "https://github.com/x-half/memgate#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/x-half/memgate.git",
+    "directory": "packages/cli"
+  },
+  "bugs": {
+    "url": "https://github.com/x-half/memgate/issues"
+  },
+  "type": "module",
+  "bin": {
+    "memgate-cli": "dist/index.js"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "build": "rm -rf dist && tsc && chmod +x dist/index.js",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "prepublishOnly": "npm run build && npm test"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "zod": "^4.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "typescript": "^5.9.3",
+    "vitest": "~4.1"
+  }
+}

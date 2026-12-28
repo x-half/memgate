@@ -1,0 +1,397 @@
+/**
+ * MCP over Streamable HTTP (JSON responses, no SSE), dual-era:
+ *  - legacy (2024-11-05 … 2025-11-25): initialize handshake, Mcp-Session-Id, optional batches;
+ *  - modern (2026-07-28): stateless requests carrying protocol version + clientInfo in _meta,
+ *    server/discover, header/body validation.
+ */
+import type { AuthProps, Env } from '../env';
+import { LIMITS } from '../lib/limits';
+import { McpSessionRepo, MemoryRepo, oauthRowLive, rateLimitHit, TokenRepo, type TokenRow } from '../repo';
+import { callTool, isToolName, SERVER_INSTRUCTIONS, TOOLS, WRITE_TOOLS } from './tools';
+
+export const SERVER_INFO = { name: 'memgate', title: 'MemGate', version: '0.1.0' } as const;
+export const LEGACY_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'] as const;
+export const MODERN_VERSIONS = ['2026-07-28'] as const;
+export const ALL_VERSIONS = [...MODERN_VERSIONS, ...LEGACY_VERSIONS];
+
+const META_VERSION = 'io.modelcontextprotocol/protocolVersion';
+const META_CLIENT = 'io.modelcontextprotocol/clientInfo';
+const META_SERVER = 'io.modelcontextprotocol/serverInfo';
+
+export const ERR = {
+  parse: -32700,
+  invalidRequest: -32600,
+  methodNotFound: -32601,
+  invalidParams: -32602,
+  internal: -32603,
+  rateLimited: -32029,
+  headerMismatch: -32020,
+  unsupportedVersion: -32022,
+} as const;
+
+type Id = string | number | null;
+interface JsonRpcRequest {
+  jsonrpc: '2.0';
+  id?: Id;
+  method: string;
+  params?: Record<string, unknown>;
+}
+
+interface Outcome {
+  /** JSON-RPC response object, or null for notifications. */
+  body: Record<string, unknown> | null;
+  status?: number;
+  headers?: Record<string, string>;
+}
+
+const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...headers },
+  });
+
+const rpcError = (id: Id, code: number, message: string, data?: unknown) => ({
+  jsonrpc: '2.0',
+  id,
+  error: { code, message, ...(data === undefined ? {} : { data }) },
+});
+const rpcResult = (id: Id, result: unknown) => ({ jsonrpc: '2.0', id, result });
+
+/** Sanitise self-reported client names before they are stored and shown. */
+export function cleanClientName(v: unknown): string | null {
+  if (typeof v !== 'string') return null;
+  // eslint-disable-next-line no-control-regex
+  const s = v.replace(/[\u0000-\u001F\u007F<>]/g, '').trim();
+  return s ? [...s].slice(0, 64).join('') : null;
+}
+
+function decodeHeaderValue(v: string | null): string | null {
+  if (v === null) return null;
+  const m = /^=\?base64\?([A-Za-z0-9+/=]*)\?=$/.exec(v);
+  if (!m) return v;
+  try {
+    const bin = atob(m[1]!);
+    return new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0)));
+  } catch {
+    return null;
+  }
+}
+
+function originAllowed(origin: string | null, env: Env): boolean {
+  if (origin === null) return true; // server-to-server clients send no Origin
+  try {
+    const u = new URL(origin);
+    if (u.origin === new URL(env.PUBLIC_URL).origin) return true;
+    if (u.protocol === 'https:') return true; // browser-based MCP clients (e.g. hosted inspectors)
+    return u.protocol === 'http:' && (u.hostname === 'localhost' || u.hostname === '127.0.0.1' || u.hostname === '[::1]');
+  } catch {
+    return false;
+  }
+}
+
+export interface McpContext {
+  env: Env;
+  ctx: ExecutionContext;
+  auth: AuthProps;
+  token: TokenRow;
+}
+
+/** Entry point for every request to /mcp that already passed authentication. */
+export async function handleMcpRequest(request: Request, env: Env, ctx: ExecutionContext, auth: AuthProps): Promise<Response> {
+  if (!originAllowed(request.headers.get('Origin'), env)) {
+    return json({ jsonrpc: '2.0', error: { code: ERR.invalidRequest, message: 'Origin not allowed' } }, 403);
+  }
+
+  // The credential must still be live in D1: covers revoked mg_sk_ tokens and revoked OAuth rows.
+  const tokens = new TokenRepo(env.DB, auth.userId);
+  const token = await tokens.get(auth.tokenId);
+  if (!oauthRowLive(token, auth)) {
+    return json({ jsonrpc: '2.0', error: { code: ERR.invalidRequest, message: 'This credential has been revoked.' } }, 401, {
+      'WWW-Authenticate': `Bearer error="invalid_token", error_description="revoked", resource_metadata="${env.PUBLIC_URL}/.well-known/oauth-protected-resource/mcp"`,
+    });
+  }
+  const mc: McpContext = { env, ctx, auth, token };
+
+  if (request.method === 'GET') {
+    return new Response('This MCP endpoint does not offer an SSE stream; send JSON-RPC messages with POST.', {
+      status: 405,
+      headers: { Allow: 'POST, DELETE', 'Content-Type': 'text/plain; charset=utf-8' },
+    });
+  }
+  if (request.method === 'DELETE') {
+    const sid = request.headers.get('Mcp-Session-Id');
+    if (!sid) return new Response(null, { status: 400 });
+    const deleted = await new McpSessionRepo(env.DB).delete(sid, auth.tokenId, auth.userId);
+    return new Response(null, { status: deleted ? 204 : 404 });
+  }
+  if (request.method !== 'POST') {
+    return new Response(null, { status: 405, headers: { Allow: 'POST, DELETE' } });
+  }
+
+  const ctype = request.headers.get('Content-Type') ?? '';
+  if (!/^application\/json\b/i.test(ctype)) {
+    return json(rpcError(null, ERR.invalidRequest, 'Content-Type must be application/json'), 415);
+  }
+  const declared = Number(request.headers.get('Content-Length') ?? '0');
+  if (declared > LIMITS.maxBodyBytes) return json(rpcError(null, ERR.invalidRequest, `Request body exceeds ${LIMITS.maxBodyBytes} bytes`), 413);
+  const raw = await readLimited(request, LIMITS.maxBodyBytes);
+  if (raw === null) return json(rpcError(null, ERR.invalidRequest, `Request body exceeds ${LIMITS.maxBodyBytes} bytes`), 413);
+
+  let msg: unknown;
+  try {
+    msg = JSON.parse(raw);
+  } catch {
+    return json(rpcError(null, ERR.parse, 'Parse error: body is not valid JSON'), 400);
+  }
+
+  if (Array.isArray(msg)) return handleBatch(msg, request, mc);
+
+  const out = await handleMessage(msg, request, mc, false);
+  if (!out.body) return new Response(null, { status: out.status ?? 202, headers: out.headers });
+  return json(out.body, out.status ?? 200, out.headers);
+}
+
+async function readLimited(request: Request, max: number): Promise<string | null> {
+  if (!request.body) return '';
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > max) {
+      await reader.cancel();
+      return null;
+    }
+    chunks.push(value);
+  }
+  const buf = new Uint8Array(size);
+  let off = 0;
+  for (const c of chunks) {
+    buf.set(c, off);
+    off += c.byteLength;
+  }
+  return new TextDecoder().decode(buf);
+}
+
+/** JSON-RPC batches (legacy 2025-03-26 clients). initialize may not be batched; modern requests may not be batched. */
+async function handleBatch(batch: unknown[], request: Request, mc: McpContext): Promise<Response> {
+  if (batch.length === 0) return json(rpcError(null, ERR.invalidRequest, 'Invalid Request: empty batch'), 400);
+  if (batch.length > 20) return json(rpcError(null, ERR.invalidRequest, 'Invalid Request: batches are limited to 20 messages'), 400);
+  const responses: Record<string, unknown>[] = [];
+  for (const item of batch) {
+    const out = await handleMessage(item, request, mc, true);
+    if (out.body) responses.push(out.body);
+  }
+  if (!responses.length) return new Response(null, { status: 202 });
+  return json(responses);
+}
+
+function isRecord(v: unknown): v is Record<string, unknown> {
+  return typeof v === 'object' && v !== null && !Array.isArray(v);
+}
+
+async function handleMessage(msg: unknown, request: Request, mc: McpContext, inBatch: boolean): Promise<Outcome> {
+  if (!isRecord(msg) || msg.jsonrpc !== '2.0') {
+    return { body: rpcError(isRecord(msg) ? (validId(msg.id) ?? null) : null, ERR.invalidRequest, 'Invalid Request: expected a JSON-RPC 2.0 object'), status: 400 };
+  }
+  // Client-sent responses (e.g. to server requests we never make) are accepted and ignored.
+  if (!('method' in msg) && ('result' in msg || 'error' in msg)) return { body: null, status: 202 };
+  if (typeof msg.method !== 'string' || !msg.method) {
+    return { body: rpcError(validId(msg.id) ?? null, ERR.invalidRequest, 'Invalid Request: method must be a string'), status: 400 };
+  }
+  if (msg.params !== undefined && !isRecord(msg.params)) {
+    return { body: rpcError(validId(msg.id) ?? null, ERR.invalidParams, 'Invalid params: params must be an object'), status: 400 };
+  }
+  const isNotification = !('id' in msg);
+  if (!isNotification && validId(msg.id) === undefined) {
+    return { body: rpcError(null, ERR.invalidRequest, 'Invalid Request: id must be a string or number'), status: 400 };
+  }
+  const req = msg as unknown as JsonRpcRequest;
+
+  if (isNotification) {
+    // notifications/initialized, notifications/cancelled, … — nothing to do on a stateless JSON server.
+    return { body: null, status: 202 };
+  }
+
+  const meta = isRecord(req.params?._meta) ? (req.params!._meta as Record<string, unknown>) : null;
+  const modernVersion = meta && typeof meta[META_VERSION] === 'string' ? (meta[META_VERSION] as string) : null;
+
+  if (modernVersion !== null && req.method !== 'initialize') {
+    if (inBatch) return { body: rpcError(req.id!, ERR.invalidRequest, 'Batching is not supported for this protocol version') };
+    return handleModern(req, modernVersion, meta!, request, mc);
+  }
+  return handleLegacy(req, request, mc);
+}
+
+function validId(id: unknown): Id | undefined {
+  if (typeof id === 'string' || (typeof id === 'number' && Number.isFinite(id))) return id;
+  if (id === null) return null;
+  return undefined;
+}
+
+// ---------------------------------------------------------------------------
+// Legacy era
+
+async function handleLegacy(req: JsonRpcRequest, request: Request, mc: McpContext): Promise<Outcome> {
+  const id = req.id!;
+  const { env, auth } = mc;
+
+  if (req.method === 'initialize') {
+    const params = req.params ?? {};
+    const requested = typeof params.protocolVersion === 'string' ? params.protocolVersion : null;
+    if (!requested) return { body: rpcError(id, ERR.invalidParams, 'Invalid params: protocolVersion is required') };
+    const negotiated = (LEGACY_VERSIONS as readonly string[]).includes(requested) ? requested : LEGACY_VERSIONS[0];
+    const clientInfo = isRecord(params.clientInfo) ? params.clientInfo : {};
+    const clientName = cleanClientName(clientInfo.name) ?? fallbackClient(mc);
+    const clientVersion = cleanClientName(clientInfo.version);
+    const sessionId = await new McpSessionRepo(env.DB).create({
+      tokenId: auth.tokenId,
+      userId: auth.userId,
+      clientName,
+      clientVersion,
+      protocolVersion: negotiated,
+    });
+    touchToken(mc, clientName);
+    return {
+      body: rpcResult(id, {
+        protocolVersion: negotiated,
+        capabilities: { tools: { listChanged: false } },
+        serverInfo: SERVER_INFO,
+        instructions: SERVER_INSTRUCTIONS,
+      }),
+      headers: { 'Mcp-Session-Id': sessionId },
+    };
+  }
+
+  const headerVersion = request.headers.get('MCP-Protocol-Version');
+  if (headerVersion && !(ALL_VERSIONS as string[]).includes(headerVersion)) {
+    return { body: rpcError(id, ERR.invalidRequest, `Unsupported MCP-Protocol-Version: ${headerVersion}`, { supported: ALL_VERSIONS }), status: 400 };
+  }
+
+  let clientName: string | null = null;
+  const sid = request.headers.get('Mcp-Session-Id');
+  if (sid) {
+    const sessions = new McpSessionRepo(env.DB);
+    const s = await sessions.get(sid, auth.tokenId, auth.userId);
+    if (s) {
+      clientName = s.client_name;
+      mc.ctx.waitUntil(sessions.touch(s.id));
+    }
+  }
+  touchToken(mc, clientName);
+  clientName ??= fallbackClient(mc);
+  return dispatch(req, clientName, mc, 'legacy');
+}
+
+function fallbackClient(mc: McpContext): string {
+  return mc.token.last_client ?? (mc.token.kind === 'oauth' ? mc.token.name : null) ?? 'unknown';
+}
+
+function touchToken(mc: McpContext, clientName: string | null) {
+  mc.ctx.waitUntil(new TokenRepo(mc.env.DB, mc.auth.userId).touch(mc.auth.tokenId, clientName).catch((e) => console.error('touch failed', e)));
+}
+
+// ---------------------------------------------------------------------------
+// Modern era (2026-07-28)
+
+async function handleModern(req: JsonRpcRequest, version: string, meta: Record<string, unknown>, request: Request, mc: McpContext): Promise<Outcome> {
+  const id = req.id!;
+  const headerVersion = request.headers.get('MCP-Protocol-Version');
+  if (headerVersion !== version) {
+    return {
+      body: rpcError(id, ERR.headerMismatch, `Header mismatch: MCP-Protocol-Version header ${headerVersion === null ? 'is missing' : `'${headerVersion}'`} but _meta declares '${version}'`),
+      status: 400,
+    };
+  }
+  if (!(MODERN_VERSIONS as readonly string[]).includes(version)) {
+    return {
+      body: rpcError(id, ERR.unsupportedVersion, 'Unsupported protocol version', { supported: ALL_VERSIONS, requested: version }),
+      status: 400,
+    };
+  }
+  const headerMethod = request.headers.get('Mcp-Method');
+  if (headerMethod !== req.method) {
+    return {
+      body: rpcError(id, ERR.headerMismatch, `Header mismatch: Mcp-Method header ${headerMethod === null ? 'is missing' : `'${headerMethod}'`} but body method is '${req.method}'`),
+      status: 400,
+    };
+  }
+  if (req.method === 'tools/call') {
+    const headerName = decodeHeaderValue(request.headers.get('Mcp-Name'));
+    if (headerName !== req.params?.name) {
+      return { body: rpcError(id, ERR.headerMismatch, 'Header mismatch: Mcp-Name header is missing or does not match params.name'), status: 400 };
+    }
+  }
+  const clientInfo = isRecord(meta[META_CLIENT]) ? (meta[META_CLIENT] as Record<string, unknown>) : {};
+  const clientName = cleanClientName(clientInfo.name) ?? fallbackClient(mc);
+  touchToken(mc, cleanClientName(clientInfo.name));
+
+  const out = await dispatch(req, clientName, mc, 'modern');
+  // Modern results identify the server and declare completion.
+  if (out.body && isRecord(out.body.result)) {
+    const result = out.body.result as Record<string, unknown>;
+    result.resultType ??= 'complete';
+    result._meta = { ...(isRecord(result._meta) ? result._meta : {}), [META_SERVER]: SERVER_INFO };
+  }
+  if (out.body && isRecord(out.body.error) && (out.body.error as { code?: number }).code === ERR.methodNotFound) out.status = 404;
+  return out;
+}
+
+// ---------------------------------------------------------------------------
+// Methods shared by both eras
+
+async function dispatch(req: JsonRpcRequest, clientName: string, mc: McpContext, era: 'legacy' | 'modern'): Promise<Outcome> {
+  const id = req.id!;
+  const { env, auth } = mc;
+  switch (req.method) {
+    case 'ping':
+      return { body: rpcResult(id, {}) };
+
+    case 'server/discover':
+      if (era !== 'modern') break;
+      return {
+        body: rpcResult(id, {
+          supportedVersions: ALL_VERSIONS,
+          capabilities: { tools: { listChanged: false } },
+          instructions: SERVER_INSTRUCTIONS,
+        }),
+      };
+
+    case 'tools/list':
+      return { body: rpcResult(id, { tools: TOOLS }) };
+
+    case 'tools/call': {
+      const name = req.params?.name;
+      if (typeof name !== 'string' || !isToolName(name)) {
+        return { body: rpcError(id, ERR.invalidParams, `Unknown tool: ${typeof name === 'string' ? name : '(missing name)'}`) };
+      }
+      const args = req.params?.arguments ?? {};
+      if (!isRecord(args)) return { body: rpcError(id, ERR.invalidParams, 'Invalid params: arguments must be an object') };
+
+      const isWrite = WRITE_TOOLS.has(name);
+      const limit = isWrite ? LIMITS.writesPerMinute : LIMITS.readsPerMinute;
+      const rl = await rateLimitHit(env.DB, `tok:${auth.tokenId}:${isWrite ? 'w' : 'r'}`, limit);
+      if (!rl.ok) {
+        return {
+          body: rpcError(id, ERR.rateLimited, `Rate limit exceeded: at most ${limit} ${isWrite ? 'write' : 'read'} calls per minute per token. Retry in ${rl.retryAfter}s.`, {
+            retryAfter: rl.retryAfter,
+          }),
+          status: 429,
+          headers: { 'Retry-After': String(rl.retryAfter) },
+        };
+      }
+      const repo = new MemoryRepo(env.DB, auth.userId);
+      const result = await callTool(name, args, repo, { tokenId: auth.tokenId, clientName });
+      return { body: rpcResult(id, result) };
+    }
+
+    case 'resources/list':
+    case 'prompts/list':
+    case 'resources/templates/list':
+      // Not offered (no capability declared); answer politely for clients that probe anyway.
+      break;
+  }
+  return { body: rpcError(id, ERR.methodNotFound, `Method not found: ${req.method}`) };
+}
