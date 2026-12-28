@@ -545,6 +545,8 @@ export class TokenRepo {
       .all<TokenRow>();
     const stale = res.results.filter((r) => !liveTokenIds.has(r.id));
     if (!stale.length) return [];
+    // Logged so a revocation caused by a lagging grant listing can be told apart later.
+    console.warn('reconcileOAuth: marking OAuth rows revoked (no live grant found)', stale.map((r) => ({ id: r.id, created_at: r.created_at })));
     await this.db.batch(
       stale.flatMap((r) => [
         this.db.prepare(`UPDATE agent_tokens SET revoked_at = ? WHERE id = ? AND user_id = ? AND revoked_at IS NULL`).bind(now, r.id, this.userId),
