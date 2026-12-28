@@ -94,6 +94,21 @@ npm run deploy
 - 每日定时任务（`17 3 * * *` UTC）清理过期会话、MCP 会话、限流计数、登录状态与过期的 OAuth 数据，并按保留策略修剪审计日志。
 - 本地开发：`cp apps/worker/.dev.vars.example apps/worker/.dev.vars`，然后 `npm run dev`（http://localhost:8787，`/auth/dev` 可免 GitHub 登录）。测试：`npm test`；端到端：`node scripts/e2e.mjs http://localhost:8787`。
 
+### 一个令牌，所有 AI 共用
+
+一个 `mg_sk_` 令牌可以同时给 Claude Code、Cursor、Codex 等所有 AI 用；每条记忆仍然记下是**哪个 AI** 写的。只有想按设备分别撤销时才需要多个令牌。控制台「访问令牌」表格会列出每个令牌被哪些 AI 用过。
+
+**写入必须带身份。** `memory_upsert`、`memory_archive` 等写入工具会先确定写入方是谁，确定不了就拒绝（返回 `isError` 的工具结果，告诉 AI 怎么改），读取工具不受影响。身份来源按优先级：
+
+1. 本会话 `initialize` 握手里的 `clientInfo.name`（绑定到有效的 `Mcp-Session-Id`）；
+2. 本次调用 `params._meta` 里的 `clientInfo.name`（2026-07-28 规范的 `io.modelcontextprotocol/clientInfo` 或 `clientInfo`）；
+3. OAuth 授权对应的客户端名称（网页端 AI）；
+4. 调用参数里的 `agent`（或 `_meta.agent`）：AI 自报的产品名，1–40 个字符，只允许字母、数字、空格和 `. - _ ·`。
+
+组合规则：只有客户端 → 记客户端名；只有 `agent` → 记 `agent`；两者都有且是同一个产品（忽略大小写与空格、`-`、`_`、`.`、`·` 后相等或互相包含）→ 记 `agent` 的写法（`claude-code` + `Claude Code` → `Claude Code`）；两者不同 → 记 `客户端 · agent`（`mcp-remote · Pickle`）。`unknown`、`client`、`mcp`、`test`、`none`、`null`、空白等占位名一律不算身份。规则之前写入的 `unknown (token …)` 记忆保持原样，控制台显示为「未知来源」。
+
+**复制给 AI 的提示词。** 控制台（新建令牌弹窗、访问令牌页）和首页「接入」都有一键复制的提示词：发给能改自己配置的 AI（Claude Code、Cursor、Codex 等），它会自己添加 MCP 服务器、调用 `memory_brief` 验证并按规则使用；网页聊天 AI（Claude.ai、ChatGPT）则在添加连接器后粘贴规则版。公开说明（不含令牌）在 `<PUBLIC_URL>/agent.md`（纯文本版 `/agent.txt`），所以最短的提示词是：「读取 https://mem.halfxai.com/agent.md，按其中步骤为你自己接入 MemGate；令牌是 mg_sk_…」。同样的使用规则也放在 MCP `initialize` 结果的 `instructions` 里，每个接入的 AI 都会自动收到。
+
 ### 客户端配置
 
 下文的 `https://memgate.example.workers.dev` 换成你的 `PUBLIC_URL`；`mg_sk_...` 在控制台「访问令牌」页创建（只显示一次）。
@@ -118,13 +133,12 @@ claude mcp add --transport http memgate https://memgate.example.workers.dev/mcp 
 }
 ```
 
-**Codex**（`~/.codex/config.toml`，经 memgate-cli）
+**Codex**（`~/.codex/config.toml`，远程 MCP）
 
 ```toml
 [mcp_servers.memgate]
-command = "npx"
-args = ["-y", "memgate-cli"]
-env = { MEMGATE_TOKEN = "mg_sk_...", MEMGATE_URL = "https://memgate.example.workers.dev/mcp" }
+url = "https://memgate.example.workers.dev/mcp"
+http_headers = { Authorization = "Bearer mg_sk_..." }
 ```
 
 **Claude.ai 自定义连接器**：Settings → Connectors → Add custom connector，填入 `https://memgate.example.workers.dev/mcp`，按提示登录 MemGate 并在同意页点「允许访问」。授权会出现在控制台「访问令牌」列表中，可随时撤销。
@@ -186,7 +200,7 @@ D1 自带 Time Travel（可回到过去 30 天内的任意时间点），这是�
 
 - **明文存储。** 记忆以明文存放在 D1 中，以便全文检索。没有端到端加密。
 - **运营者可以读取。** 部署者（以及能访问该 Cloudflare 账号的人）在技术上可以读取所有用户的记忆。如果你在意这一点，请自托管。
-- **客户端名称是自报的。** 审计日志与记忆上的「来自 Claude Code」等来源来自 MCP `clientInfo`（OAuth 客户端则来自其自行注册的名称），MemGate 无法验证。能够追溯的是**令牌**：每条写入都绑定到具体的令牌或 OAuth 授权。
+- **客户端名称是自报的。** 审计日志与记忆上的「来自 Claude Code」等来源来自 MCP `clientInfo`、OAuth 客户端自行注册的名称或 AI 传入的 `agent` 参数，MemGate 无法验证。能够追溯的是**令牌**：每条写入都绑定到具体的令牌或 OAuth 授权。
 - **「只有 AI 能写」是产品规则，不是密码学保证。** 控制台没有任何新建或编辑记忆的 API；写入只能经过 MCP 工具，并受校验、敏感信息拦截与审计约束。但任何持有令牌的人（包括你自己）都可以直接调用 MCP 工具写入。
 - **敏感信息拦截是尽力而为。** 基于模式匹配的过滤器能挡住常见的密钥、令牌与证件号，但不可能识别所有敏感内容。不要让 AI 保存秘密。
 - **删除是真删除，但备份会保留一段时间。** 在控制台删除记忆或注销账号会立即从数据库移除对应行；D1 Time Travel 的时间点恢复数据会在最多 30 天后自然过期。
@@ -273,6 +287,21 @@ Notes:
 - A daily cron (`17 3 * * *` UTC) purges expired console sessions, MCP sessions, rate-limit counters, sign-in states and expired OAuth data, and prunes the audit log per the retention policy.
 - Local development: `cp apps/worker/.dev.vars.example apps/worker/.dev.vars`, then `npm run dev` (http://localhost:8787; `/auth/dev` signs in without GitHub). Tests: `npm test`; end-to-end: `node scripts/e2e.mjs http://localhost:8787`.
 
+### One token for every AI
+
+One `mg_sk_` token can be shared by Claude Code, Cursor, Codex and every other AI you use; each memory still records **which AI** wrote it. Create more tokens only if you want to revoke devices separately. The console's Tokens table lists the AIs that used each token.
+
+**Writes require an identity.** Write tools (`memory_upsert`, `memory_archive`, and any future mutating tool) resolve who is writing and refuse otherwise, with an `isError` tool result that tells the AI how to fix it; reads work without one. Sources, in priority order:
+
+1. `clientInfo.name` from this session's `initialize` handshake (bound to a valid `Mcp-Session-Id`);
+2. `clientInfo.name` in the call's `params._meta` (`io.modelcontextprotocol/clientInfo` from the 2026-07-28 spec, or `clientInfo`);
+3. the OAuth client's registered name (web AIs);
+4. the `agent` argument (or `_meta.agent`): the AI's own product name, 1–40 characters, letters, digits, spaces and `. - _ ·` only.
+
+Combination rule: client only → the client name; `agent` only → `agent`; both naming the same product (equal or one containing the other, ignoring case, spaces, `-`, `_`, `.`, `·`) → the `agent` spelling (`claude-code` + `Claude Code` → `Claude Code`); different → `client · agent` (`mcp-remote · Pickle`). Placeholders (`unknown`, `client`, `mcp`, `test`, `none`, `null`, blank, …) never count. Memories written before this rule keep their `unknown (token …)` source and show as “Unknown source” in the console.
+
+**A prompt to copy to your AI.** The console (token-created dialog, Tokens page) and the landing page's Connect section have a one-click prompt: paste it into an agent that can edit its own config (Claude Code, Cursor, Codex, …) and it adds the MCP server, verifies with `memory_brief` and follows the rules; for chat AIs (Claude.ai, ChatGPT) a rules-only version goes in after adding the connector. A token-free guide is public at `<PUBLIC_URL>/agent.md` (plain text at `/agent.txt`), so the shortest prompt is “Read https://mem.halfxai.com/agent.md and set yourself up with MemGate; my token is mg_sk_…”. The same rules are in the MCP `initialize` result's `instructions`, so every connected AI receives them.
+
 ### Client configuration
 
 Replace `https://memgate.example.workers.dev` with your `PUBLIC_URL`; create `mg_sk_...` on the console's Tokens page (shown once).
@@ -297,13 +326,12 @@ claude mcp add --transport http memgate https://memgate.example.workers.dev/mcp 
 }
 ```
 
-**Codex** (`~/.codex/config.toml`, via memgate-cli)
+**Codex** (`~/.codex/config.toml`, remote MCP)
 
 ```toml
 [mcp_servers.memgate]
-command = "npx"
-args = ["-y", "memgate-cli"]
-env = { MEMGATE_TOKEN = "mg_sk_...", MEMGATE_URL = "https://memgate.example.workers.dev/mcp" }
+url = "https://memgate.example.workers.dev/mcp"
+http_headers = { Authorization = "Bearer mg_sk_..." }
 ```
 
 **Claude.ai custom connector**: Settings → Connectors → Add custom connector, enter `https://memgate.example.workers.dev/mcp`, sign in to MemGate when prompted and press Allow on the consent page. The grant shows up on the console's Tokens page and can be revoked at any time.
@@ -365,7 +393,7 @@ Console sign-in needs a GitHub OAuth App (`GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SE
 
 - **Plaintext storage.** Memories are stored in plaintext in D1 so they can be full-text searched. There is no end-to-end encryption.
 - **The operator can read them.** Whoever runs the deployment (and anyone with access to that Cloudflare account) can technically read every user's memories. If that matters to you, self-host.
-- **Client names are self-reported.** The "from Claude Code" labels in the audit log and on memories come from MCP `clientInfo` (or, for OAuth clients, the name the client registered itself). MemGate cannot verify them. What *is* traceable is the **token**: every write is bound to a specific token or OAuth grant.
+- **Client names are self-reported.** The "from Claude Code" labels in the audit log and on memories come from MCP `clientInfo`, the name an OAuth client registered, or the `agent` argument the AI passes. MemGate cannot verify them. What *is* traceable is the **token**: every write is bound to a specific token or OAuth grant.
 - **"Only AI writes" is a product rule, not a cryptographic guarantee.** The console has no API that creates or edits memories; writes only go through the MCP tools, with validation, the secret filter and auditing. But anyone holding a token (including you) can call those tools directly.
 - **The secret filter is best effort.** Pattern matching catches common keys, tokens and ID numbers, but cannot recognise every sensitive thing. Don't ask an AI to store secrets.
 - **Deletion is real, backups age out.** Deleting a memory or your account removes the rows immediately; D1 Time Travel restore points that still contain them expire within 30 days.
