@@ -1,5 +1,5 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { GitHubMark, Icon, Logo, type IconName } from '../components/Icon';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Brand, GitHubMark, Icon } from '../components/Icon';
 import { ConnectGuide, LangToggle } from '../components/ui';
 import { useI18n } from '../i18n';
 import { cx, Link, mcpUrl, repoUrl, selfHostUrl, signInOpen, useApp } from '../lib';
@@ -14,9 +14,20 @@ function useCta() {
   return { kind: 'login' as const, href: '/login', label: t.nav.signIn };
 }
 
+function useNavLinks() {
+  const { t } = useI18n();
+  return [
+    ['#connect', t.nav.connect],
+    ['#how', t.nav.how],
+    ['#features', t.nav.features],
+    ['#privacy', t.nav.privacy],
+  ] as const;
+}
+
 function MobileNav() {
   const { t } = useI18n();
   const { config } = useApp();
+  const links = useNavLinks();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -30,18 +41,12 @@ function MobileNav() {
       document.removeEventListener('keydown', key);
     };
   }, [open]);
-  const links = [
-    ['#how', t.nav.how],
-    ['#features', t.nav.features],
-    ['#connect', t.nav.connect],
-    ['#privacy', t.nav.privacy],
-  ] as const;
   return (
     <div className="relative md:hidden" ref={ref}>
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
-        className="flex h-8 w-8 items-center justify-center rounded-full text-ink-2 transition-colors hover:bg-black/[0.05]"
+        className="flex h-8 w-8 items-center justify-center rounded-sm text-ink-2 transition-colors hover:bg-hover"
         aria-label={t.common.more}
         aria-expanded={open}
         aria-haspopup="menu"
@@ -49,14 +54,14 @@ function MobileNav() {
         <Icon name="menu" size={18} />
       </button>
       {open && (
-        <div role="menu" className="animate-scale-in absolute right-0 mt-2 w-52 origin-top-right rounded-2xl border border-hairline bg-white/95 p-1.5 backdrop-blur" style={{ boxShadow: 'var(--shadow-lift)' }}>
+        <div role="menu" className="menu animate-rise-in absolute right-0 mt-1 w-48">
           {links.map(([href, label]) => (
-            <a key={href} role="menuitem" href={href} onClick={() => setOpen(false)} className="flex rounded-xl px-3 py-2.5 text-[15px] hover:bg-ivory">
+            <a key={href} role="menuitem" href={href} onClick={() => setOpen(false)} className="menu-item">
               {label}
             </a>
           ))}
-          <div className="my-1 h-px bg-hairline" />
-          <a role="menuitem" href={repoUrl(config)} target="_blank" rel="noreferrer" className="flex items-center gap-2 rounded-xl px-3 py-2.5 text-[15px] hover:bg-ivory">
+          <div className="my-1 h-px bg-line" />
+          <a role="menuitem" href={repoUrl(config)} target="_blank" rel="noreferrer" className="menu-item">
             <GitHubMark size={16} /> GitHub
           </a>
         </div>
@@ -68,6 +73,7 @@ function MobileNav() {
 export function PublicHeader() {
   const { t } = useI18n();
   const { config } = useApp();
+  const links = useNavLinks();
   const cta = useCta();
   const [scrolled, setScrolled] = useState(false);
   useEffect(() => {
@@ -77,26 +83,26 @@ export function PublicHeader() {
     return () => window.removeEventListener('scroll', on);
   }, []);
   return (
-    <header className={cx('glass sticky top-0 z-40 border-b transition-colors duration-300', scrolled ? 'border-hairline' : 'border-transparent')}>
-      <div className="mx-auto flex h-14 max-w-[1120px] items-center gap-6 px-5 sm:px-8">
-        <Link href="/" className="flex items-center gap-2.5 text-[17px] font-semibold tracking-tight">
-          <Logo size={26} />
-          MemGate
+    <header className={cx('sticky top-0 z-40 border-b bg-paper transition-colors duration-150', scrolled ? 'border-line' : 'border-transparent')}>
+      <div className="mx-auto flex h-14 max-w-[1200px] items-center gap-8 px-5 sm:px-8">
+        <Link href="/" className="rounded-sm">
+          <Brand />
         </Link>
         <nav className="hidden items-center gap-6 text-[13px] text-ink-2 md:flex">
-          <a href="#how" className="transition-colors hover:text-ink">{t.nav.how}</a>
-          <a href="#features" className="transition-colors hover:text-ink">{t.nav.features}</a>
-          <a href="#connect" className="transition-colors hover:text-ink">{t.nav.connect}</a>
-          <a href="#privacy" className="transition-colors hover:text-ink">{t.nav.privacy}</a>
+          {links.map(([href, label]) => (
+            <a key={href} href={href} className="transition-colors hover:text-ink">
+              {label}
+            </a>
+          ))}
         </nav>
-        <div className="ml-auto flex items-center gap-2 sm:gap-3">
-          <a href={repoUrl(config)} className="hidden h-8 w-8 items-center justify-center rounded-full text-ink-2 transition-colors hover:bg-black/[0.05] hover:text-ink md:flex" aria-label="GitHub" target="_blank" rel="noreferrer">
-            <GitHubMark size={18} />
+        <div className="ml-auto flex items-center gap-2">
+          <a href={repoUrl(config)} className="hidden h-8 w-8 items-center justify-center rounded-sm text-ink-2 transition-colors hover:bg-hover hover:text-ink md:flex" aria-label="GitHub" target="_blank" rel="noreferrer">
+            <GitHubMark size={16} />
           </a>
           <LangToggle />
           {/* No sign-in on this deployment: the hero offers self-hosting instead of a dead-end button. */}
           {cta.kind !== 'selfhost' && (
-            <Link href={cta.href} className="btn btn-primary btn-sm">
+            <Link href={cta.href} className="btn btn-sm btn-primary">
               {cta.label}
             </Link>
           )}
@@ -107,167 +113,7 @@ export function PublicHeader() {
   );
 }
 
-function Title({ text }: { text: string }) {
-  const { lang } = useI18n();
-  const parts = text.split('|');
-  return (
-    <>
-      {parts.map((part, i) => (
-        <span key={part}>
-          {i > 0 && lang === 'en' ? ' ' : ''}
-          <span className="inline-block">{part}</span>
-        </span>
-      ))}
-    </>
-  );
-}
-
-function Section({ id, eyebrow, title, sub, children, className }: { id?: string; eyebrow: string; title: string; sub?: string; children: ReactNode; className?: string }) {
-  return (
-    <section id={id} className={cx('px-5 py-20 sm:px-8 sm:py-28', className)}>
-      <div className="mx-auto max-w-[1120px]">
-        <div className="mx-auto max-w-[720px] text-center">
-          <p className="eyebrow">{eyebrow}</p>
-          <h2 className="font-display mt-3 text-[32px] leading-[1.15] font-semibold tracking-[-0.025em] text-balance sm:text-[48px]">
-            <Title text={title} />
-          </h2>
-          {sub && <p className="mx-auto mt-5 max-w-[620px] text-[17px] leading-[1.65] text-pretty text-muted sm:text-[19px]">{sub}</p>}
-        </div>
-        <div className="mt-12">{children}</div>
-      </div>
-    </section>
-  );
-}
-
-const WEB_CLIENTS = ['Claude.ai', 'ChatGPT'];
-const LOCAL_CLIENTS = ['Cursor', 'Claude Code', 'Codex', 'memgate-cli'];
-
-/** One curve per row: clients fan in to the gateway, the gateway fans out to store and console. */
-function useFlowPaths(container: React.RefObject<HTMLDivElement | null>) {
-  const [paths, setPaths] = useState<string[]>([]);
-  useLayoutEffect(() => {
-    const el = container.current;
-    if (!el) return;
-    const measure = () => {
-      if (window.innerWidth < 768) return setPaths([]);
-      const box = el.getBoundingClientRect();
-      const rel = (r: DOMRect) => ({ l: r.left - box.left, r: r.right - box.left, cy: r.top - box.top + r.height / 2 });
-      const gw = el.querySelector<HTMLElement>('[data-flow="gateway"]');
-      if (!gw) return;
-      const g = rel(gw.getBoundingClientRect());
-      const curve = (x1: number, y1: number, x2: number, y2: number) => {
-        const dx = (x2 - x1) * 0.55;
-        return `M${x1 + 6} ${y1} C${x1 + dx} ${y1}, ${x2 - dx} ${y2}, ${x2 - 6} ${y2}`;
-      };
-      const out: string[] = [];
-      el.querySelectorAll<HTMLElement>('[data-flow="client"]').forEach((n) => {
-        const c = rel(n.getBoundingClientRect());
-        out.push(curve(c.r, c.cy, g.l, g.cy));
-      });
-      el.querySelectorAll<HTMLElement>('[data-flow="sink"]').forEach((n) => {
-        const c = rel(n.getBoundingClientRect());
-        out.push(curve(g.r, g.cy, c.l, c.cy));
-      });
-      setPaths(out);
-    };
-    measure();
-    // Rows fade up into place: measure again once the entrance animation has settled.
-    const settle = setTimeout(measure, 900);
-    const ro = new ResizeObserver(measure);
-    ro.observe(el);
-    window.addEventListener('resize', measure);
-    return () => {
-      clearTimeout(settle);
-      ro.disconnect();
-      window.removeEventListener('resize', measure);
-    };
-  }, [container]);
-  return paths;
-}
-
-function ClientGroup({ label, names, offset }: { label: string; names: string[]; offset: number }) {
-  return (
-    <div>
-      <p className="mb-2 text-center text-[13px] font-medium text-muted md:text-left">{label}</p>
-      <div className="grid grid-cols-2 gap-2 md:grid-cols-1">
-        {names.map((c, i) => (
-          <div key={c} data-flow="client" className="animate-fade-up flex h-10 items-center rounded-xl border border-hairline bg-white px-3.5 text-[14px] font-medium" style={{ animationDelay: `${(offset + i) * 60}ms` }}>
-            <span className="truncate">{c}</span>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function FlowDiagram() {
-  const { t } = useI18n();
-  const ref = useRef<HTMLDivElement>(null);
-  const paths = useFlowPaths(ref);
-  return (
-    <div className="card relative overflow-hidden p-6 sm:p-10">
-      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(600px_220px_at_50%_0%,rgba(0,113,227,0.06),transparent)]" />
-      <div ref={ref} className="relative grid items-center gap-6 md:grid-cols-[1fr_88px_1.05fr_88px_1fr] md:gap-0">
-        <svg className="pointer-events-none absolute inset-0 hidden h-full w-full md:block" aria-hidden="true">
-          {paths.map((d, i) => (
-            <path key={i} d={d} className="flow-line" fill="none" stroke="rgb(0 113 227 / 0.4)" strokeWidth="1" strokeLinecap="round" />
-          ))}
-        </svg>
-        {/* Clients, grouped by how they connect */}
-        <div className="space-y-5">
-          <ClientGroup label={t.how.groupWeb} names={WEB_CLIENTS} offset={0} />
-          <ClientGroup label={t.how.groupLocal} names={LOCAL_CLIENTS} offset={2} />
-        </div>
-        <FlowArrow />
-        {/* Gateway */}
-        <div className="relative flex flex-col items-center">
-          <div data-flow="gateway" className="relative flex w-full max-w-[260px] flex-col items-center rounded-[22px] border border-accent/20 bg-white px-6 py-7 text-center shadow-[0_18px_40px_-18px_rgba(0,113,227,0.45)]">
-            <div className="absolute -inset-px rounded-[22px] bg-[linear-gradient(180deg,rgba(0,113,227,0.08),transparent_60%)]" />
-            <div className="relative">
-              <Logo size={44} />
-            </div>
-            <p className="relative mt-3 text-[17px] font-semibold tracking-tight">{t.how.gateway}</p>
-            <p className="relative mt-1.5 text-[13px] text-muted">{t.how.gatewayDetail}</p>
-          </div>
-        </div>
-        <FlowArrow />
-        {/* Store + you */}
-        <div className="grid grid-cols-1 gap-3 self-center sm:grid-cols-2 md:grid-cols-1">
-          <Node icon="database" title={t.how.store} detail={t.how.storeDetail} />
-          <Node icon="eye" title={t.how.you} detail={t.how.youDetail} />
-        </div>
-      </div>
-    </div>
-  );
-}
-
-/** Mobile only: on md+ the fan-in curves replace it. */
-function FlowArrow() {
-  return (
-    <div className="flex justify-center text-accent/60" aria-hidden="true">
-      <svg className="md:hidden" width="24" height="40" viewBox="0 0 24 40" fill="none">
-        <path className="flow-line" d="M12 2v32" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-        <path d="m7 30 5 6 5-6" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-      </svg>
-    </div>
-  );
-}
-
-function Node({ icon, title, detail }: { icon: IconName; title: string; detail: string }) {
-  return (
-    <div data-flow="sink" className="flex min-h-[72px] items-center gap-3 rounded-2xl border border-hairline bg-white p-4">
-      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-ivory text-ink-2">
-        <Icon name={icon} size={20} />
-      </div>
-      <div className="min-w-0">
-        <p className="text-[15px] font-semibold">{title}</p>
-        <p className="text-[13px] text-muted">{detail}</p>
-      </div>
-    </div>
-  );
-}
-
-/** Step text where |segments| are commands. */
+/** Text where |segments| are commands. */
 function StepText({ text }: { text: string }) {
   return (
     <>
@@ -284,11 +130,77 @@ function StepText({ text }: { text: string }) {
   );
 }
 
-const FEATURE_ICONS: IconName[] = ['share', 'pen', 'lock', 'search', 'shield', 'code'];
-const PRIVACY_ICONS: IconName[] = ['text', 'key', 'download', 'server'];
+/** The hero visual is the product itself: a page of the memory notebook, written by different AIs. */
+function NotebookSample() {
+  const { t } = useI18n();
+  const s = t.sample;
+  return (
+    <figure className="panel overflow-hidden" aria-label={s.caption}>
+      <div className="flex h-11 items-center gap-3 border-b border-line px-4">
+        <span className="text-[13px] font-medium">{s.header}</span>
+        <span className="tnum text-[12px] text-muted">{s.count}</span>
+        <span className="ml-auto rounded-xs border border-line px-1.5 py-px text-[11px] text-muted">{s.badge}</span>
+      </div>
+      <ol className="divide-y divide-line">
+        {s.entries.map((e) => (
+          <li key={e.title} className="grid grid-cols-[52px_minmax(0,1fr)] gap-x-3 px-4 py-3 sm:grid-cols-[64px_minmax(0,1fr)]">
+            <span className="tnum pt-0.5 text-[12px] text-muted">{e.when}</span>
+            <div className="min-w-0">
+              <p className="text-[14px] font-medium text-ink">{e.title}</p>
+              <p className="mt-0.5 line-clamp-2 text-[13px] leading-[1.6] text-ink-2">{e.body}</p>
+              <p className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-muted">
+                <span className="font-mono text-ink-2">{e.topic}</span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-1.5 w-1.5 rounded-full bg-accent" aria-hidden="true" />
+                  {e.via}
+                </span>
+              </p>
+            </div>
+          </li>
+        ))}
+      </ol>
+      <div className="border-t border-line bg-sunken px-4 py-3 font-mono text-[12px] leading-[1.7] text-ink-2">
+        <p>
+          <span className="text-muted">{s.recallWho}</span> memory_search(<span className="text-accent-ink">"{s.recallQuery}"</span>)
+        </p>
+        <p className="text-muted">
+          → {s.recallHit}
+        </p>
+      </div>
+    </figure>
+  );
+}
+
+/** Section heading; `|` in the title marks where a line may break (Chinese headings must not break mid-phrase). */
+function SectionHead({ label, title, sub, className }: { label: string; title: string; sub?: string; className?: string }) {
+  const { lang } = useI18n();
+  return (
+    <div className={className}>
+      <p className="label">{label}</p>
+      <h2 className="mt-3 text-[26px] leading-[1.3] font-semibold text-balance sm:text-[32px]">
+        {lang === 'en'
+          ? title.replace('|', ' ')
+          : title.split('|').map((part) => (
+              <span key={part} className="inline-block">
+                {part}
+              </span>
+            ))}
+      </h2>
+      {sub && <p className="mt-3 max-w-[560px] text-[15px] leading-[1.75] text-pretty text-ink-2">{sub}</p>}
+    </div>
+  );
+}
+
+function Section({ id, children, className }: { id?: string; children: ReactNode; className?: string }) {
+  return (
+    <section id={id} className={cx('px-5 py-16 sm:px-8 sm:py-24', className)}>
+      <div className="mx-auto max-w-[1200px]">{children}</div>
+    </section>
+  );
+}
 
 export function Landing() {
-  const { t, lang } = useI18n();
+  const { t } = useI18n();
   const { config } = useApp();
   const cta = useCta();
   const repo = repoUrl(config);
@@ -297,129 +209,160 @@ export function Landing() {
     <div className="min-h-screen">
       <PublicHeader />
       <main>
-        {/* Hero */}
-        <section className="relative overflow-hidden px-5 pt-16 pb-16 sm:px-8 sm:pt-24 sm:pb-24">
-          <div className="pointer-events-none absolute inset-x-0 top-0 h-[520px] bg-[radial-gradient(900px_420px_at_50%_-120px,#ffffff_0%,rgba(255,255,255,0)_70%)]" />
-          <div className="relative mx-auto max-w-[920px] text-center">
-            <div className="animate-fade-up pill mx-auto">
-              <span className="h-1.5 w-1.5 rounded-full bg-accent" />
-              {t.hero.eyebrow}
-            </div>
-            <h1 className="animate-fade-up font-display mt-7 text-[44px] leading-[1.06] font-semibold tracking-[-0.035em] text-balance sm:text-[76px]" style={{ animationDelay: '60ms' }}>
-              <span className="block">{t.hero.title1}</span>
-              <span className="block text-accent">{t.hero.title2}</span>
-            </h1>
-            <p className="animate-fade-up mx-auto mt-7 max-w-[720px] text-[17px] leading-[1.7] text-pretty text-muted sm:text-[20px]" style={{ animationDelay: '120ms' }}>
-              {t.hero.sub.split('|').map((line, i) => (
-                <span key={i}>
-                  {i > 0 && <br className="max-sm:hidden" />}
-                  {i > 0 && <span className="sm:hidden">{lang === 'en' ? ' ' : ''}</span>}
-                  {line}
-                </span>
-              ))}
-            </p>
-            <div className="animate-fade-up mt-10 flex flex-col items-center justify-center gap-3 sm:flex-row" style={{ animationDelay: '180ms' }}>
-              {cta.kind === 'selfhost' ? (
-                <a href={cta.href} target="_blank" rel="noreferrer" className="btn btn-primary btn-lg w-full sm:w-auto">
-                  <Icon name="server" size={18} />
-                  {cta.label}
+        {/* Hero: left-aligned copy, the product on the right. */}
+        <section className="px-5 pt-12 pb-16 sm:px-8 sm:pt-20 sm:pb-24">
+          <div className="mx-auto grid max-w-[1200px] items-start gap-12 lg:grid-cols-[minmax(0,1fr)_minmax(0,540px)] lg:gap-16">
+            <div className="lg:pt-8">
+              <p className="label">{t.hero.eyebrow}</p>
+              <h1 className="mt-5 text-[36px] leading-[1.15] font-semibold sm:text-[52px]">
+                <span className="block">{t.hero.title1}</span>
+                <span className="block">{t.hero.title2}</span>
+              </h1>
+              <p className="mt-6 max-w-[520px] text-[16px] leading-[1.8] text-ink-2 sm:text-[17px]">{t.hero.sub}</p>
+              <div className="mt-8 flex flex-col gap-2 sm:flex-row">
+                {cta.kind === 'selfhost' ? (
+                  <a href={cta.href} target="_blank" rel="noreferrer" className="btn btn-lg btn-primary">
+                    <Icon name="server" size={18} />
+                    {cta.label}
+                  </a>
+                ) : (
+                  <Link href={cta.href} className="btn btn-lg btn-primary">
+                    {cta.kind === 'console' ? t.nav.openConsole : t.hero.cta}
+                    <Icon name="arrowRight" size={18} />
+                  </Link>
+                )}
+                <a href={repo} target="_blank" rel="noreferrer" className="btn btn-lg btn-secondary">
+                  <GitHubMark size={18} />
+                  {t.hero.secondary}
                 </a>
-              ) : (
-                <Link href={cta.href} className="btn btn-primary btn-lg w-full sm:w-auto">
-                  {cta.kind === 'console' ? t.nav.openConsole : t.hero.cta}
-                  <Icon name="arrowRight" size={18} />
-                </Link>
-              )}
-              <a href={repo} target="_blank" rel="noreferrer" className="btn btn-secondary btn-lg w-full sm:w-auto">
-                <GitHubMark size={18} />
-                {t.hero.secondary}
-              </a>
+              </div>
+              <p className="mt-5 text-[13px] text-muted">{note}</p>
+              <div className="mt-10 border-t border-line pt-5">
+                <p className="text-[13px] text-muted">{t.hero.worksWith}</p>
+                <p className="mt-2 flex flex-wrap gap-x-5 gap-y-1 font-mono text-[13px] text-ink-2">
+                  {['Claude.ai', 'ChatGPT', 'Claude Code', 'Cursor', 'Codex', 'stdio MCP'].map((c) => (
+                    <span key={c}>{c}</span>
+                  ))}
+                </p>
+              </div>
             </div>
-            <p className="animate-fade-up mt-6 text-[13px] text-muted" style={{ animationDelay: '240ms' }}>
-              {note}
-            </p>
-          </div>
-          <div className="animate-fade-up relative mx-auto mt-16 max-w-[1040px] sm:mt-20" style={{ animationDelay: '300ms' }}>
-            <FlowDiagram />
+            <NotebookSample />
           </div>
         </section>
 
-        {/* How */}
-        <Section id="how" eyebrow={t.how.eyebrow} title={t.how.title} sub={t.how.sub} className="bg-white">
-          <ol className="grid gap-4 md:grid-cols-3">
-            {t.how.steps.map((s, i) => (
-              <li key={s.t} className="rounded-[var(--radius-card)] border border-hairline bg-pearl p-7">
-                <span className="flex h-7 w-7 items-center justify-center rounded-full bg-accent-soft text-[14px] font-semibold text-accent-ink">{i + 1}</span>
-                <h3 className="mt-5 text-[19px] font-semibold tracking-tight">{s.t}</h3>
-                <p className="mt-2 text-[15px] leading-[1.65] text-muted">
-                  <StepText text={s.d} />
-                </p>
-              </li>
-            ))}
-          </ol>
+        {/* Connect: steps on the left, the real snippet on the right. */}
+        <Section id="connect" className="border-t border-line bg-surface">
+          <div className="grid gap-10 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-16">
+            <div>
+              <SectionHead label={t.connect.eyebrow} title={t.connect.title} sub={t.connect.sub} />
+              <ol className="mt-8 border-b border-line">
+                {t.how.steps.map((s, i) => (
+                  <li key={s.t} className="grid grid-cols-[36px_minmax(0,1fr)] border-t border-line py-4">
+                    <span className="tnum font-mono text-[13px] leading-[24px] text-muted">{String(i + 1).padStart(2, '0')}</span>
+                    <div>
+                      <h3 className="text-[15px] leading-[24px] font-semibold">{s.t}</h3>
+                      <p className="mt-1 text-[14px] leading-[1.7] text-ink-2">
+                        <StepText text={s.d} />
+                      </p>
+                    </div>
+                  </li>
+                ))}
+              </ol>
+            </div>
+            <div className="min-w-0 lg:pt-14">
+              <div className="panel p-4 sm:p-5">
+                <ConnectGuide url={mcpUrl(config)} token="mg_sk_…" initial="cursor" />
+              </div>
+            </div>
+          </div>
         </Section>
 
-        {/* Features */}
-        <Section id="features" eyebrow={t.features.eyebrow} title={t.features.title} className="bg-ivory">
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {t.features.items.map((f, i) => (
-              <div key={f.t} className="card p-7">
-                <div className="flex h-11 w-11 items-center justify-center rounded-[13px] bg-accent-soft text-accent">
-                  <Icon name={FEATURE_ICONS[i]!} size={22} />
-                </div>
-                <h3 className="mt-5 text-[19px] font-semibold tracking-tight">{f.t}</h3>
-                <p className="mt-2 text-[15px] leading-[1.65] text-muted">{f.d}</p>
+        {/* Boundaries: what an AI can and cannot do, and what happens on each write. */}
+        <Section id="how" className="border-t border-line">
+          <SectionHead label={t.bounds.eyebrow} title={t.bounds.title} sub={t.bounds.sub} />
+          <div className="mt-10 grid gap-8 md:grid-cols-2 md:gap-12">
+            {[
+              { title: t.bounds.can, items: t.bounds.canItems, icon: 'check' as const },
+              { title: t.bounds.cannot, items: t.bounds.cannotItems, icon: 'x' as const },
+            ].map((col) => (
+              <div key={col.title}>
+                <h3 className="border-b border-line pb-2 text-[14px] font-semibold">{col.title}</h3>
+                <ul className="mt-1">
+                  {col.items.map((it) => (
+                    <li key={it} className="flex gap-3 border-b border-line py-3 text-[14px] leading-[1.6] text-ink-2">
+                      <Icon name={col.icon} className={cx('mt-[3px] shrink-0', col.icon === 'check' ? 'text-ok' : 'text-muted')} />
+                      <span>{it}</span>
+                    </li>
+                  ))}
+                </ul>
               </div>
             ))}
           </div>
-        </Section>
-
-        {/* Connect */}
-        <Section id="connect" eyebrow={t.connect.eyebrow} title={t.connect.title} sub={t.connect.sub} className="bg-white">
-          <div className="mx-auto max-w-[760px] rounded-[24px] border border-hairline bg-pearl p-5 sm:p-8">
-            <ConnectGuide url={mcpUrl(config)} token="mg_sk_…" />
+          <div className="mt-12">
+            <p className="text-[13px] text-muted">{t.bounds.pipelineTitle}</p>
+            <ol className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-2 font-mono text-[12.5px]">
+              {t.bounds.pipeline.map((p, i) => (
+                <li key={p} className="flex items-center gap-2">
+                  {i > 0 && <Icon name="chevronRight" size={14} className="text-faint" />}
+                  <span className={cx('rounded-xs border px-2 py-1', i === t.bounds.pipeline.length - 1 ? 'border-accent/40 text-accent-ink' : 'border-line-strong text-ink-2')}>{p}</span>
+                </li>
+              ))}
+            </ol>
           </div>
         </Section>
 
-        {/* Privacy */}
-        <Section id="privacy" eyebrow={t.privacy.eyebrow} title={t.privacy.title} className="bg-ivory">
-          <div className="grid gap-4 sm:grid-cols-2">
-            {t.privacy.items.map((p, i) => (
-              <div key={p.t} className="flex gap-4 rounded-[var(--radius-card)] border border-hairline bg-white p-6 sm:p-7">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-ivory text-ink-2">
-                  <Icon name={PRIVACY_ICONS[i]!} size={20} />
+        {/* Features: ruled definition rows, no cards and no icons. */}
+        <Section id="features" className="border-t border-line bg-surface">
+          <div className="grid gap-10 lg:grid-cols-[minmax(0,4fr)_minmax(0,8fr)] lg:gap-16">
+            <SectionHead label={t.features.eyebrow} title={t.features.title} className="lg:sticky lg:top-24 lg:self-start" />
+            <dl className="border-b border-line">
+              {t.features.items.map((f) => (
+                <div key={f.t} className="grid gap-1 border-t border-line py-5 sm:grid-cols-[200px_minmax(0,1fr)] sm:gap-8">
+                  <dt className="text-[15px] font-semibold">{f.t}</dt>
+                  <dd className="text-[14px] leading-[1.75] text-ink-2">{f.d}</dd>
                 </div>
-                <div>
-                  <h3 className="text-[17px] font-semibold tracking-tight">{p.t}</h3>
-                  <p className="mt-1.5 text-[15px] leading-[1.65] text-muted">{p.d}</p>
-                </div>
-              </div>
-            ))}
+              ))}
+            </dl>
           </div>
-          <p className="mx-auto mt-8 max-w-[760px] text-center text-[13px] leading-[1.7] text-muted">{t.privacy.honest}</p>
+        </Section>
+
+        {/* Privacy: an honest note on a darker band. */}
+        <Section id="privacy" className="border-t border-line bg-sunken">
+          <div className="grid gap-10 lg:grid-cols-[minmax(0,4fr)_minmax(0,8fr)] lg:gap-16">
+            <div>
+              <SectionHead label={t.privacy.eyebrow} title={t.privacy.title} />
+              <p className="mt-4 text-[13px] leading-[1.75] text-muted">{t.privacy.honest}</p>
+            </div>
+            <div className="grid gap-x-10 gap-y-8 sm:grid-cols-2">
+              {t.privacy.items.map((p, i) => (
+                <div key={p.t} className="border-t border-line-strong pt-4">
+                  <h3 className="flex items-baseline gap-3 text-[15px] font-semibold">
+                    <span className="tnum font-mono text-[12px] font-normal text-muted">{String(i + 1).padStart(2, '0')}</span>
+                    {p.t}
+                  </h3>
+                  <p className="mt-2 text-[14px] leading-[1.75] text-ink-2">{p.d}</p>
+                </div>
+              ))}
+            </div>
+          </div>
         </Section>
       </main>
 
-      <footer className="border-t border-hairline bg-white px-5 py-10 sm:px-8">
-        <div className="mx-auto flex max-w-[1120px] flex-col gap-6 sm:flex-row sm:items-center sm:justify-between">
+      <footer className="border-t border-line px-5 py-8 sm:px-8">
+        <div className="mx-auto flex max-w-[1200px] flex-col gap-4 text-[13px] text-muted sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-3">
-            <Logo size={24} />
-            <div>
-              <p className="text-[14px] font-semibold">MemGate</p>
-              <p className="text-[13px] text-muted">{t.footer.made}</p>
-            </div>
+            <Brand />
+            <span className="max-sm:hidden">{t.footer.made}</span>
           </div>
-          <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-[13px] text-muted">
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
             <a href={repo} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 hover:text-ink">
-              <GitHubMark size={15} /> GitHub
+              <GitHubMark size={14} /> GitHub
             </a>
             <a href={selfHostUrl(config)} target="_blank" rel="noreferrer" className="hover:text-ink">
               {t.footer.selfHost}
             </a>
-            <span className="inline-flex items-center gap-x-6 whitespace-nowrap">
-              <span>{t.footer.license}</span>
-              <span>v{config?.version ?? '0.1.0'}</span>
-            </span>
+            <span>{t.footer.license}</span>
+            <span className="tnum font-mono">v{config?.version ?? '0.1.0'}</span>
           </div>
         </div>
       </footer>
