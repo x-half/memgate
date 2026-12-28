@@ -92,7 +92,7 @@ function Via({ agent, className }: { agent: string; className?: string }) {
   const { t } = useI18n();
   return (
     <span className={cx('inline-flex items-center gap-1.5', className)}>
-      <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent" aria-hidden="true" />
+      <span className={cx('h-1.5 w-1.5 shrink-0 rounded-full', isUnknownSource(agent) ? 'bg-line-strong' : 'bg-accent')} aria-hidden="true" />
       {isUnknownSource(agent) ? t.dash.unknownSource : t.dash.via(agent)}
     </span>
   );

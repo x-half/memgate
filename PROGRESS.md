@@ -35,3 +35,4 @@
 - 2026-12-29 00:31 Identity + agent prompt round START
 - 2026-12-29 00:38 Worker: identity resolution (session clientInfo > _meta clientInfo > OAuth client; agent arg refines), writes without identity refused with fix-it tool error, agent arg on all tools, /agent.md + /agent.txt, instructions carry rules, tokens API lists clients per token. Worker tests 168/168.
 - 2026-12-29 00:41 Web: AgentPrompt (agent/chat kinds, real token in created dialog, placeholder on tokens page + landing), per-token 用过的 AI column, 通用令牌 copy, 未知来源. e2e +5 steps; local e2e 25/25. Screenshots next.
+- 2026-12-29 00:47 Committed (4 commits). Deployed (etag 129ed392…, run_worker_first += /agent.md /agent.txt, secrets kept, no migrations). Waiting 50 s, then prod e2e.
