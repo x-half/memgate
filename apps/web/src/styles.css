@@ -1,33 +1,82 @@
-@import '@fontsource-variable/inter/wght.css';
 @import 'tailwindcss';
 
+/* IBM Plex (SIL OFL 1.1, see /fonts/OFL.txt). Latin only; Chinese falls through to the system CJK face. Shared with the consent page. */
+@font-face {
+  font-family: 'IBM Plex Sans';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('/fonts/ibm-plex-sans-latin-400-normal.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-201B, U+201E-2025, U+2027-206F, U+2074, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'IBM Plex Sans';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url('/fonts/ibm-plex-sans-latin-500-normal.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-201B, U+201E-2025, U+2027-206F, U+2074, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'IBM Plex Sans';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('/fonts/ibm-plex-sans-latin-600-normal.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-201B, U+201E-2025, U+2027-206F, U+2074, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'IBM Plex Mono';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('/fonts/ibm-plex-mono-latin-400-normal.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-201B, U+201E-2025, U+2027-206F, U+2074, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'IBM Plex Mono';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url('/fonts/ibm-plex-mono-latin-500-normal.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-201B, U+201E-2025, U+2027-206F, U+2074, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+
+/* Design tokens: spec/design-direction.md. Paper + ink neutrals, one vermilion accent used to mark things. */
 @theme {
-  --font-sans: 'SF Pro Text', -apple-system, BlinkMacSystemFont, 'Inter Variable', 'Inter', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans SC',
-    'Noto Sans CJK SC', 'Microsoft YaHei', 'Segoe UI', sans-serif;
-  --font-display: 'SF Pro Display', -apple-system, BlinkMacSystemFont, 'Inter Variable', 'Inter', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans SC',
-    'Noto Sans CJK SC', 'Microsoft YaHei', 'Segoe UI', sans-serif;
-  --font-mono: 'SF Mono', ui-monospace, Menlo, Monaco, 'JetBrains Mono', Consolas, monospace;
+  /* Chinese UI: CJK faces before the system Latin face, so shared punctuation (“” …) keeps its full-width Chinese form. */
+  --font-sans: 'IBM Plex Sans', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Noto Sans SC', -apple-system, BlinkMacSystemFont,
+    'Segoe UI', sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, 'SF Mono', Menlo, Consolas, 'Noto Sans Mono CJK SC', 'PingFang SC', monospace;
 
-  --color-pearl: #fbfbfd;
-  --color-ivory: #f5f5f7;
-  --color-mist: #e8e8ed;
-  --color-ink: #1d1d1f;
-  --color-ink-2: #424245;
-  --color-muted: #6e6e73;
-  --color-faint: #86868b;
-  --color-accent: #0071e3;
-  --color-accent-hover: #0077ed;
-  --color-accent-soft: #e8f2fd;
-  /* accent text on accent-soft (5.2:1); plain accent there is only 4.15:1 */
-  --color-accent-ink: #0062c4;
-  --color-danger: #d70015;
-  --color-danger-soft: #fff1f2;
-  --color-ok: #1a7f37;
-  --color-hairline: rgb(0 0 0 / 0.08);
+  --color-paper: #f7f6f3;
+  --color-surface: #ffffff;
+  --color-sunken: #efede8;
+  --color-hover: #eae7e0;
+  --color-selected: #e4e0d7;
+  --color-line: #e3e0d8;
+  --color-line-strong: #cfcbc2;
+  --color-ink: #1c1b19;
+  --color-ink-2: #45423c;
+  --color-muted: #6b675f;
+  --color-faint: #8c887f;
+  --color-accent: #c23b1e;
+  --color-accent-ink: #a8321a;
+  --color-accent-wash: #f6e9e4;
+  --color-ok: #2d6a3e;
+  --color-danger: #a4262c;
+  --color-danger-wash: #f8e9e9;
+  --color-warn-ink: #7a4a0c;
+  --color-warn-wash: #fbf3e2;
 
-  --radius-card: 20px;
-  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.04), 0 12px 32px -16px rgb(0 0 0 / 0.1);
-  --shadow-lift: 0 2px 6px rgb(0 0 0 / 0.04), 0 24px 48px -20px rgb(0 0 0 / 0.16);
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+  --radius-xl: 12px;
+
+  --shadow-float: 0 1px 2px rgb(28 27 25 / 0.06), 0 8px 24px -8px rgb(28 27 25 / 0.16);
   --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
@@ -38,21 +87,17 @@
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     scroll-behavior: smooth;
-    scroll-padding-top: 80px;
+    scroll-padding-top: 72px;
   }
   body {
-    @apply bg-pearl font-sans text-ink;
-    letter-spacing: -0.011em;
-    font-feature-settings: 'cv11';
-  }
-  :lang(zh-CN) body {
-    letter-spacing: 0;
+    @apply bg-paper font-sans text-ink;
+    font-feature-settings: 'kern';
   }
   ::selection {
-    background: rgb(0 113 227 / 0.18);
+    background: rgb(194 59 30 / 0.16);
   }
   :focus-visible {
-    outline: 2px solid #0071e3;
+    outline: 2px solid var(--color-ink);
     outline-offset: 2px;
   }
   .input:focus-visible {
@@ -64,80 +109,70 @@
   button:disabled {
     cursor: default;
   }
+  /* English UI: Latin system faces first, so “quotes” stay proportional. */
+  :lang(en) body {
+    font-family: 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, 'Liberation Sans', 'PingFang SC', 'Microsoft YaHei',
+      'Noto Sans CJK SC', sans-serif;
+  }
+  code,
+  kbd,
+  .tnum {
+    font-variant-numeric: tabular-nums;
+  }
 }
 
 @layer components {
-  .glass {
-    background: rgb(251 251 253 / 0.72);
-    backdrop-filter: saturate(180%) blur(20px);
-    -webkit-backdrop-filter: saturate(180%) blur(20px);
-  }
-  .card {
-    @apply rounded-[var(--radius-card)] border border-hairline bg-white;
-    box-shadow: var(--shadow-card);
-  }
   .btn {
-    @apply inline-flex h-10 items-center justify-center gap-2 rounded-full px-5 text-[15px] font-medium whitespace-nowrap transition-all duration-200 select-none active:scale-[0.98] disabled:opacity-50 disabled:active:scale-100;
+    @apply inline-flex h-9 items-center justify-center gap-2 rounded-sm px-3.5 text-[14px] font-medium whitespace-nowrap transition-colors duration-150 select-none disabled:opacity-50;
   }
   .btn-sm {
-    @apply h-8 px-3.5 text-[13px];
+    @apply h-8 gap-1.5 px-3 text-[13px];
   }
   .btn-lg {
-    @apply h-12 px-7 text-[17px];
+    @apply h-11 px-5 text-[15px];
   }
   .btn-primary {
-    @apply bg-accent text-white hover:bg-accent-hover;
-    box-shadow: 0 6px 16px -8px rgb(0 113 227 / 0.6);
+    @apply bg-ink text-white hover:bg-[#33312d];
   }
   .btn-secondary {
-    @apply border border-black/10 bg-white text-ink hover:bg-ivory;
+    @apply border border-line-strong bg-surface text-ink hover:bg-hover;
   }
   .btn-ghost {
-    @apply text-ink-2 hover:bg-black/[0.04];
+    @apply text-ink-2 hover:bg-hover hover:text-ink;
   }
   .btn-danger {
-    @apply bg-danger text-white hover:brightness-110;
+    @apply bg-danger text-white hover:bg-[#8e1f25];
   }
   .input {
-    @apply h-10 w-full rounded-xl border border-black/10 bg-white px-3.5 text-[15px] text-ink transition outline-none placeholder:text-faint focus:border-accent focus:ring-4 focus:ring-accent/15;
+    @apply h-9 w-full rounded-sm border border-line-strong bg-surface px-3 text-[14px] text-ink transition-colors outline-none placeholder:text-muted focus:border-ink focus:shadow-[0_0_0_1px_var(--color-ink)];
   }
-  .eyebrow {
-    @apply text-[13px] font-semibold tracking-wide text-accent;
+  .panel {
+    @apply rounded-lg border border-line bg-surface;
   }
-  .pill {
-    @apply inline-flex items-center gap-1.5 rounded-full border border-hairline bg-white/80 px-3 py-1 text-[13px] text-ink-2;
+  .menu {
+    @apply rounded-md border border-line bg-surface p-1;
+    box-shadow: var(--shadow-float);
   }
-  .chip {
-    @apply inline-flex h-6 items-center rounded-full bg-ivory px-2.5 text-[13px] font-medium text-ink-2;
+  .menu-item {
+    @apply flex w-full items-center gap-2 rounded-xs px-2.5 py-2 text-left text-[14px] text-ink hover:bg-hover;
+  }
+  .label {
+    @apply text-[12px] font-medium tracking-[0.02em] text-muted;
+  }
+  .tag {
+    @apply inline-flex h-5 items-center rounded-xs border border-line px-1.5 font-mono text-[11.5px] text-ink-2;
   }
   .kbd-code {
-    @apply rounded-md bg-ivory px-1.5 py-0.5 font-mono text-[0.86em] text-ink;
+    @apply rounded-xs bg-sunken px-1.5 py-0.5 font-mono text-[0.88em] text-ink;
   }
   .link {
-    @apply text-accent hover:underline underline-offset-4;
+    @apply text-ink underline decoration-line-strong underline-offset-4 hover:decoration-accent;
+  }
+  .rule-t {
+    @apply border-t border-line;
   }
 }
 
-@keyframes fade-up {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-@keyframes scale-in {
-  from {
-    opacity: 0;
-    transform: scale(0.97) translateY(6px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
 @keyframes fade-in {
   from {
     opacity: 0;
@@ -146,41 +181,38 @@
     opacity: 1;
   }
 }
-@keyframes dash {
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
   to {
-    stroke-dashoffset: -24;
+    opacity: 1;
+    transform: none;
   }
 }
 @keyframes pulse-soft {
   0%,
   100% {
-    opacity: 0.55;
+    opacity: 0.6;
   }
   50% {
     opacity: 1;
   }
 }
-.animate-fade-up {
-  animation: fade-up 0.6s var(--ease-out-soft) both;
-}
-.animate-scale-in {
-  animation: scale-in 0.28s var(--ease-out-soft) both;
-}
 .animate-fade-in {
-  animation: fade-in 0.2s ease-out both;
+  animation: fade-in 0.15s ease-out both;
 }
-.flow-line {
-  stroke-dasharray: 4 8;
-  animation: dash 3.2s linear infinite;
+.animate-rise-in {
+  animation: rise-in 0.18s var(--ease-out-soft) both;
 }
 /* Edge fade for horizontally scrolling rows (chips, tabs) so cut-off items read as scrollable. */
 @utility fade-x {
-  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 12px, #000 calc(100% - 24px), transparent);
-  mask-image: linear-gradient(90deg, transparent 0, #000 12px, #000 calc(100% - 24px), transparent);
+  -webkit-mask-image: linear-gradient(90deg, #000 0, #000 calc(100% - 24px), transparent);
+  mask-image: linear-gradient(90deg, #000 0, #000 calc(100% - 24px), transparent);
 }
 .skeleton {
-  background: linear-gradient(90deg, #f0f0f3 0%, #f7f7f9 50%, #f0f0f3 100%);
-  background-size: 200% 100%;
+  background: var(--color-sunken);
   animation: pulse-soft 1.4s ease-in-out infinite;
 }
 .no-scrollbar {
@@ -200,11 +232,7 @@
   }
 }
 
-/* CJK typesetting: Chinese glyphs are full-width boxes, so the negative tracking used for Latin
-   display type makes them look jammed. Unlayered so it beats the tracking utilities. */
-:lang(zh-CN) :is(h1, h2, h3, .font-display) {
-  letter-spacing: 0.005em !important;
-}
-:lang(zh-CN) h1 {
-  line-height: 1.12 !important;
+/* Latin headings get slightly tighter tracking; Chinese stays at 0. */
+:lang(en) :is(h1, h2) {
+  letter-spacing: -0.012em;
 }

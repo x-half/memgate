@@ -1,55 +1,70 @@
+import {
+  Archive,
+  ArrowRight,
+  BookOpen,
+  Check,
+  ChevronDown,
+  ChevronRight,
+  Clock,
+  Copy,
+  Download,
+  Ellipsis,
+  ExternalLink,
+  Globe,
+  KeyRound,
+  Link2,
+  Lock,
+  LogOut,
+  Menu,
+  Pencil,
+  Plus,
+  Search,
+  Server,
+  SquareTerminal,
+  Trash2,
+  TriangleAlert,
+  X,
+  type LucideIcon,
+} from 'lucide-react';
 import type { SVGProps } from 'react';
 
-const paths: Record<string, string> = {
-  search: 'M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13Zm4.6-1.9L20 20',
-  download: 'M12 4v11m0 0 4.5-4.5M12 15l-4.5-4.5M5 19.5h14',
-  trash: 'M4.5 7h15M10 4h4M6.5 7l.8 11.2A2 2 0 0 0 9.3 20h5.4a2 2 0 0 0 2-1.8L17.5 7M10 11v5m4-5v5',
-  key: 'M11 12h9.5M17.5 12v3M20.5 12v2.5M7.5 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z',
-  plus: 'M12 5v14M5 12h14',
-  copy: 'M9 9.5A1.5 1.5 0 0 1 10.5 8h7A1.5 1.5 0 0 1 19 9.5v9a1.5 1.5 0 0 1-1.5 1.5h-7A1.5 1.5 0 0 1 9 18.5v-9ZM15 8V5.5A1.5 1.5 0 0 0 13.5 4h-7A1.5 1.5 0 0 0 5 5.5v9A1.5 1.5 0 0 0 6.5 16H9',
-  check: 'm5 12.5 4.5 4.5L19 7.5',
-  x: 'M6 6l12 12M18 6 6 18',
-  shield: 'M12 3.5 5 6v5.5c0 4.2 2.9 7.8 7 9 4.1-1.2 7-4.8 7-9V6l-7-2.5Zm-3 8.8 2.2 2.2L15.5 10',
-  lock: 'M7 10.5V8a5 5 0 0 1 10 0v2.5M6.5 10.5h11A1.5 1.5 0 0 1 19 12v6.5a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 18.5V12a1.5 1.5 0 0 1 1.5-1.5Z',
-  layers: 'm12 4 8.5 4.5L12 13 3.5 8.5 12 4Zm-8.5 8 8.5 4.5 8.5-4.5M3.5 15.5 12 20l8.5-4.5',
-  share: 'M8 12a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0Zm13-6a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0Zm0 12a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0ZM7.7 10.8l8.6-3.6M7.7 13.2l8.6 3.6',
-  pen: 'M14.5 5.5l4 4M4.5 19.5l1-4.5L16 4.5a1.4 1.4 0 0 1 2 0l1.5 1.5a1.4 1.4 0 0 1 0 2L9 18.5l-4.5 1Z',
-  text: 'M5 6h14M5 10h14M5 14h9M5 18h6',
-  code: 'm8.5 7-5 5 5 5m7-10 5 5-5 5M13.5 4.5l-3 15',
-  terminal: 'M4.5 5.5h15A1.5 1.5 0 0 1 21 7v10a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17V7a1.5 1.5 0 0 1 1.5-1.5ZM7 10l2.5 2L7 14m5 0h4',
-  server: 'M5 4.5h14A1.5 1.5 0 0 1 20.5 6v3A1.5 1.5 0 0 1 19 10.5H5A1.5 1.5 0 0 1 3.5 9V6A1.5 1.5 0 0 1 5 4.5Zm0 9h14a1.5 1.5 0 0 1 1.5 1.5v3a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 18v-3A1.5 1.5 0 0 1 5 13.5ZM7 7.5h.01M7 16.5h.01',
-  database: 'M12 3.5c4.4 0 7.5 1.3 7.5 3s-3.1 3-7.5 3-7.5-1.3-7.5-3 3.1-3 7.5-3Zm7.5 3v11c0 1.7-3.1 3-7.5 3s-7.5-1.3-7.5-3v-11m15 5.5c0 1.7-3.1 3-7.5 3s-7.5-1.3-7.5-3',
-  eye: 'M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Zm9.5 3a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z',
-  globe: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Zm-9-9h18M12 3c2.3 2.5 3.5 5.5 3.5 9s-1.2 6.5-3.5 9c-2.3-2.5-3.5-5.5-3.5-9S9.7 5.5 12 3Z',
-  chevronDown: 'm6.5 9.5 5.5 5.5 5.5-5.5',
-  chevronRight: 'm9.5 6 6 6-6 6',
-  arrowRight: 'M5 12h14m-5.5-5.5L19 12l-5.5 5.5',
-  logout: 'M14 8V6a1.5 1.5 0 0 0-1.5-1.5h-6A1.5 1.5 0 0 0 5 6v12a1.5 1.5 0 0 0 1.5 1.5h6A1.5 1.5 0 0 0 14 18v-2m-4-4h10m0 0-3-3m3 3-3 3',
-  clock: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Zm0-13.5V12l3 2',
-  archive: 'M4 5h16v4H4zM5.5 9v9.5A1.5 1.5 0 0 0 7 20h10a1.5 1.5 0 0 0 1.5-1.5V9M10 13h4',
-  alert: 'M12 4 3 19.5h18L12 4Zm0 6v4.5m0 2.5h.01',
-  external: 'M14 4.5h5.5V10m0-5.5-8 8M10 5.5H6A1.5 1.5 0 0 0 4.5 7v11A1.5 1.5 0 0 0 6 19.5h11a1.5 1.5 0 0 0 1.5-1.5v-4',
-  user: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-7.5 8a7.5 7.5 0 0 1 15 0',
-  sparkle: 'M12 3.5l1.8 5.2a3 3 0 0 0 1.9 1.9l5.3 1.9-5.3 1.9a3 3 0 0 0-1.9 1.9L12 21.5l-1.8-5.2a3 3 0 0 0-1.9-1.9L3 12.5l5.3-1.9a3 3 0 0 0 1.9-1.9L12 3.5Z',
-  brain: 'M9 4.5a3 3 0 0 0-3 3v.3A3 3 0 0 0 4 10.6a3 3 0 0 0 .8 4.5A3 3 0 0 0 7.5 19.5 2.5 2.5 0 0 0 12 19V6a1.5 1.5 0 0 0-3-1.5Zm6 0a3 3 0 0 1 3 3v.3a3 3 0 0 1 2 2.8 3 3 0 0 1-.8 4.5 3 3 0 0 1-2.7 4.4A2.5 2.5 0 0 1 12 19',
-  filter: 'M4 6h16M7 12h10m-7 6h4',
-  menu: 'M4 7h16M4 12h16M4 17h16',
-  link: 'M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1',
-  tag: 'M4 4.5h7l8.5 8.5-7 7L4 11.5v-7ZM8 8.5h.01',
-  restore: 'M4.5 12a7.5 7.5 0 1 0 2.2-5.3M4.5 4.5v4h4',
-};
+/** One icon set (Lucide), one stroke width, sizes 14/16/18 only. */
+const icons = {
+  archive: Archive,
+  arrowRight: ArrowRight,
+  book: BookOpen,
+  check: Check,
+  chevronDown: ChevronDown,
+  chevronRight: ChevronRight,
+  clock: Clock,
+  copy: Copy,
+  download: Download,
+  more: Ellipsis,
+  external: ExternalLink,
+  globe: Globe,
+  key: KeyRound,
+  link: Link2,
+  lock: Lock,
+  logout: LogOut,
+  menu: Menu,
+  pen: Pencil,
+  plus: Plus,
+  search: Search,
+  server: Server,
+  terminal: SquareTerminal,
+  trash: Trash2,
+  alert: TriangleAlert,
+  x: X,
+} satisfies Record<string, LucideIcon>;
 
-export type IconName = keyof typeof paths;
+export type IconName = keyof typeof icons;
 
-export function Icon({ name, size = 18, strokeWidth = 1.6, ...rest }: { name: IconName; size?: number; strokeWidth?: number } & SVGProps<SVGSVGElement>) {
-  return (
-    <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...rest}>
-      <path d={paths[name]} />
-    </svg>
-  );
+export function Icon({ name, size = 16, strokeWidth = 1.75, ...rest }: { name: IconName; size?: 14 | 16 | 18; strokeWidth?: number } & SVGProps<SVGSVGElement>) {
+  const C = icons[name];
+  return <C size={size} strokeWidth={strokeWidth} aria-hidden="true" {...(rest as object)} />;
 }
 
-export function GitHubMark({ size = 18 }: { size?: number }) {
+export function GitHubMark({ size = 16 }: { size?: number }) {
   return (
     <svg viewBox="0 0 24 24" width={size} height={size} aria-hidden="true" fill="currentColor">
       <path d="M12 2C6.48 2 2 6.58 2 12.23c0 4.52 2.87 8.35 6.84 9.7.5.1.68-.22.68-.49l-.01-1.7c-2.78.62-3.37-1.36-3.37-1.36-.46-1.18-1.11-1.5-1.11-1.5-.91-.63.07-.62.07-.62 1 .07 1.53 1.06 1.53 1.06.9 1.57 2.35 1.12 2.92.85.09-.67.35-1.12.64-1.38-2.22-.26-4.55-1.14-4.55-5.06 0-1.12.39-2.03 1.03-2.75-.1-.26-.45-1.3.1-2.7 0 0 .84-.28 2.75 1.05A9.36 9.36 0 0 1 12 6.84c.85 0 1.7.12 2.5.34 1.9-1.33 2.74-1.05 2.74-1.05.55 1.4.2 2.44.1 2.7.64.72 1.03 1.63 1.03 2.75 0 3.93-2.34 4.8-4.57 5.05.36.32.68.94.68 1.9l-.01 2.81c0 .27.18.6.69.49A10.24 10.24 0 0 0 22 12.23C22 6.58 17.52 2 12 2Z" />
@@ -57,12 +72,23 @@ export function GitHubMark({ size = 18 }: { size?: number }) {
   );
 }
 
-export function Logo({ size = 28 }: { size?: number }) {
+/** Brand mark: a vermilion seal with a white gateway. Shared with the worker (consent page) and favicon.svg. */
+export function Logo({ size = 24 }: { size?: number }) {
   return (
     <svg viewBox="0 0 32 32" width={size} height={size} aria-hidden="true">
-      <rect width="32" height="32" rx="8" fill="#0071E3" />
-      <path d="M9 23V13.5a7 7 0 0 1 14 0V23" fill="none" stroke="#fff" strokeWidth="2.4" strokeLinecap="round" />
-      <path d="M13.5 23v-8.5a2.5 2.5 0 0 1 5 0V23" fill="none" stroke="#fff" strokeWidth="2.4" strokeLinecap="round" opacity=".55" />
+      <rect width="32" height="32" rx="6" fill="#C23B1E" />
+      <path d="M9.5 24V14.5a6.5 6.5 0 0 1 13 0V24" fill="none" stroke="#fff" strokeWidth="2.5" strokeLinecap="square" />
+      <path d="M13.75 24v-8.75a2.25 2.25 0 0 1 4.5 0V24" fill="none" stroke="#fff" strokeWidth="2.5" strokeLinecap="square" opacity=".6" />
     </svg>
+  );
+}
+
+/** Mark + wordmark, used in every header. */
+export function Brand({ compact }: { compact?: boolean }) {
+  return (
+    <span className="flex items-center gap-2 text-[15px] font-semibold text-ink">
+      <Logo size={22} />
+      <span className={compact ? 'max-sm:sr-only' : undefined}>MemGate</span>
+    </span>
   );
 }
