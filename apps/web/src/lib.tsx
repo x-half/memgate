@@ -118,6 +118,8 @@ export interface TokenInfo {
   lastUsedAt: number | null;
   revokedAt: number | null;
   createdAt: number;
+  /** AIs that used this credential, most recent first. */
+  clients?: { name: string; at: number }[];
 }
 export interface AuditEvent {
   id: string;
@@ -178,3 +180,6 @@ export function cx(...parts: (string | false | null | undefined)[]) {
 export const signInOpen = (c: Config | null): boolean | null => (c === null ? null : c.github || c.devLogin);
 export const repoUrl = (c: Config | null) => c?.repoUrl ?? 'https://github.com/x-half/memgate';
 export const selfHostUrl = (c: Config | null) => `${repoUrl(c)}#self-hosting`;
+
+/** Memories written before writes required an identity carry "unknown (token …)" as their source. */
+export const isUnknownSource = (name: string | null | undefined) => !name || /^unknown(\s*\(|$)/i.test(name.trim());

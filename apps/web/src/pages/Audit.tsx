@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Icon, type IconName } from '../components/Icon';
 import { Spinner } from '../components/ui';
 import { quote, useI18n, type Lang } from '../i18n';
-import { api, cx, type AuditEvent } from '../lib';
+import { api, cx, isUnknownSource, type AuditEvent } from '../lib';
 
 /** One small monochrome glyph per action; the sentence carries the meaning, color only reinforces deletes. */
 const ICON: Record<string, IconName> = {
@@ -94,7 +94,7 @@ export function Audit() {
                     const title = typeof e.detail?.title === 'string' ? e.detail.title : typeof e.detail?.name === 'string' ? e.detail.name : null;
                     const topic = typeof e.detail?.topic === 'string' ? e.detail.topic : null;
                     const reason = typeof e.detail?.reason === 'string' ? e.detail.reason : null;
-                    const sentence = (t.audit.actions[k] ?? ((c: string) => `${c} · ${e.action}`))(e.clientName);
+                    const sentence = (t.audit.actions[k] ?? ((c: string) => `${c} · ${e.action}`))(isUnknownSource(e.clientName) ? t.dash.unknownSource : e.clientName);
                     return (
                       <li key={e.id} className="grid grid-cols-[44px_minmax(0,1fr)] gap-x-3 px-4 py-3 sm:grid-cols-[52px_minmax(0,1fr)_auto] sm:px-5">
                         <time dateTime={new Date(e.createdAt).toISOString()} className="tnum pt-px font-mono text-[12px] leading-[22px] text-muted">

@@ -1,0 +1,100 @@
+/**
+ * "Copy to AI" prompts: pasted by the user into any AI so it can set itself up (agents that edit
+ * their own config) or simply follow the rules (chat AIs connected through a connector).
+ * Kept in sync with the public guide served at /agent.md (apps/worker/src/agentGuide.ts) and
+ * the MCP `instructions` (apps/worker/src/mcp/tools.ts).
+ */
+export type PromptKind = 'agent' | 'chat';
+
+/** True when `token` is a real mg_sk_ token rather than a placeholder. */
+export const isRealToken = (token: string | null | undefined): token is string => !!token && /^mg_sk_[0-9A-Za-z]{43}$/.test(token);
+
+const rulesZh = (example: string) => [
+  '1. 每次对话开始先调用 memory_brief。',
+  '2. 回答涉及我的偏好、项目、习惯或身边的人之前，先用 memory_search 搜索。',
+  '3. 只保存以后还用得上的长期事实：用 memory_upsert，传 topic（小写短横线，如 work-prefs）、简短的 title 和写清楚的 content。',
+  `4. 每次调用 memory_upsert / memory_archive 都传 agent: "<你的产品名，如 ${example}>"。`,
+  '5. 先搜再写：相同 topic + title 会更新原来那条，不要重复新建。',
+  '6. 过时或错误的记忆用 memory_archive 归档，并写明 reason。',
+  '7. 绝不保存密码、密钥、令牌、证件号等敏感信息。',
+  '8. 保存或归档后，用一句话告诉我。',
+];
+
+const rulesEn = (example: string) => [
+  '1. Call memory_brief once at the start of every conversation.',
+  "2. Before answering anything about my preferences, projects, habits or people, call memory_search.",
+  '3. Save only durable, reusable facts with memory_upsert: a topic (lowercase slug such as work-prefs), a short title and clear content.',
+  `4. Always pass agent: "<your product name, e.g. ${example}>" to memory_upsert and memory_archive.`,
+  '5. Search before writing: the same topic + title updates the existing memory; never duplicate.',
+  '6. Archive outdated or wrong memories with memory_archive and a reason.',
+  '7. Never store passwords, keys, tokens, ID numbers or anything secret.',
+  '8. After saving or archiving, tell me in one sentence.',
+];
+
+export function buildAgentPrompt(opts: { origin: string; token?: string | null; lang: 'zh' | 'en'; kind: PromptKind }): string {
+  const { origin, lang, kind } = opts;
+  const mcp = `${origin}/mcp`;
+  const real = isRealToken(opts.token);
+  const zh = lang === 'zh';
+
+  if (kind === 'chat') {
+    return zh
+      ? [
+          `你已通过连接器接入 MemGate：我的长期记忆，Claude、ChatGPT、Cursor 等所有 AI 共用一份。如果你看不到 memory_ 开头的工具，提醒我先在设置里添加连接器 ${mcp}。请遵守：`,
+          ...rulesZh('Claude / ChatGPT'),
+        ].join('\n')
+      : [
+          `You are connected to MemGate through a connector: my long-term memory, shared by every AI I use (Claude, ChatGPT, Cursor, …). If you can't see tools named memory_*, remind me to add the connector ${mcp} in settings first. Rules:`,
+          ...rulesEn('Claude, ChatGPT'),
+        ].join('\n');
+  }
+
+  const T = real ? opts.token! : zh ? '<你的令牌>' : '<YOUR_TOKEN>';
+  if (zh) {
+    return [
+      `请为你自己接入 MemGate（我的长期记忆，所有 AI 共用一份），然后按下面的规则使用它。完整说明：${origin}/agent.md（能联网就先读一遍）。`,
+      '',
+      `令牌：${T}`,
+      real
+        ? '不要把令牌写进记忆、代码仓库或回复里。'
+        : `令牌还是占位符的话，先向我要（我在 ${origin}/tokens 创建）。不要把令牌写进记忆、代码仓库或回复里。`,
+      '',
+      `一、接入（服务名 memgate；远程 MCP 地址 ${mcp}；请求头 Authorization: Bearer <令牌>）`,
+      `- Claude Code：claude mcp add --transport http --scope user memgate ${mcp} --header "Authorization: Bearer ${T}"`,
+      `- Cursor：在 ~/.cursor/mcp.json 的 mcpServers 里加入 "memgate": { "url": "${mcp}", "headers": { "Authorization": "Bearer ${T}" } }`,
+      `- Codex：在 ~/.codex/config.toml 加入 [mcp_servers.memgate]，url = "${mcp}"，http_headers = { Authorization = "Bearer ${T}" }`,
+      `- 其他客户端：添加远程 MCP 服务器（同上地址和请求头）；只支持 stdio 的，用 npx -y mcp-remote ${mcp} --header "Authorization: Bearer ${T}"`,
+      '加好后如果需要重新加载 MCP，告诉我要重启什么；然后调用 memory_brief 验证，用一句话告诉我结果。',
+      '',
+      '二、使用规则',
+      ...rulesZh('Claude Code / Cursor / Codex'),
+    ].join('\n');
+  }
+  return [
+    `Set yourself up with MemGate (my long-term memory, shared by every AI I use), then follow the rules below. Full guide: ${origin}/agent.md (read it first if you can browse).`,
+    '',
+    `Token: ${T}`,
+    real
+      ? 'Never put the token in memory, in a repository or in your replies.'
+      : `If the token is still a placeholder, ask me for it (I create it at ${origin}/tokens). Never put the token in memory, in a repository or in your replies.`,
+    '',
+    `1) Connect (server name memgate; remote MCP URL ${mcp}; header Authorization: Bearer <token>)`,
+    `- Claude Code: claude mcp add --transport http --scope user memgate ${mcp} --header "Authorization: Bearer ${T}"`,
+    `- Cursor: add "memgate": { "url": "${mcp}", "headers": { "Authorization": "Bearer ${T}" } } to mcpServers in ~/.cursor/mcp.json`,
+    `- Codex: add [mcp_servers.memgate] with url = "${mcp}" and http_headers = { Authorization = "Bearer ${T}" } to ~/.codex/config.toml`,
+    `- Other clients: add a remote MCP server with the same URL and header; stdio-only clients use npx -y mcp-remote ${mcp} --header "Authorization: Bearer ${T}"`,
+    'If MCP servers need a reload, tell me what to restart; then call memory_brief to verify and tell me the result in one sentence.',
+    '',
+    '2) Rules',
+    ...rulesEn('Claude Code, Cursor, Codex'),
+  ].join('\n');
+}
+
+/** One-line version for agents that can read a URL. */
+export function buildShortPrompt(opts: { origin: string; token?: string | null; lang: 'zh' | 'en' }): string {
+  const real = isRealToken(opts.token);
+  if (opts.lang === 'zh') {
+    return `读取 ${opts.origin}/agent.md，按其中步骤为你自己接入 MemGate 并遵守里面的使用规则。令牌是 ${real ? opts.token : '<你的令牌>'}。`;
+  }
+  return `Read ${opts.origin}/agent.md, set yourself up with MemGate by following it, and follow its rules. My token is ${real ? opts.token : '<YOUR_TOKEN>'}.`;
+}

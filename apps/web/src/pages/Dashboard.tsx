@@ -3,7 +3,7 @@ import { Icon } from '../components/Icon';
 import { memoriesHref, useMemoryFilter, useTopics } from '../components/Shell';
 import { ConfirmDialog, Spinner, useOverflowFade, useToast } from '../components/ui';
 import { formatDate, quote, relativeTime, useI18n } from '../i18n';
-import { api, cx, Link, navigate, useApp, type Memory } from '../lib';
+import { api, cx, isUnknownSource, Link, navigate, useApp, type Memory } from '../lib';
 
 function useDebounced<T>(value: T, ms: number) {
   const [v, setV] = useState(value);
@@ -93,7 +93,7 @@ function Via({ agent, className }: { agent: string; className?: string }) {
   return (
     <span className={cx('inline-flex items-center gap-1.5', className)}>
       <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent" aria-hidden="true" />
-      {t.dash.via(agent)}
+      {isUnknownSource(agent) ? t.dash.unknownSource : t.dash.via(agent)}
     </span>
   );
 }
@@ -101,7 +101,7 @@ function Via({ agent, className }: { agent: string; className?: string }) {
 function MemoryDetail({ m, query, onDelete, inline }: { m: Memory; query: string; onDelete: (m: Memory) => void; inline?: boolean }) {
   const { t, lang } = useI18n();
   const meta: [string, React.ReactNode][] = [
-    [t.dash.source, m.source_agent],
+    [t.dash.source, isUnknownSource(m.source_agent) ? <span className="text-muted" title={m.source_agent}>{t.dash.unknownSource}</span> : m.source_agent],
     [t.dash.created, formatDate(m.created_at, lang, true)],
     [t.dash.updated, formatDate(m.updated_at, lang, true)],
     ['ID', <span className="font-mono text-[12px] break-all">{m.id}</span>],

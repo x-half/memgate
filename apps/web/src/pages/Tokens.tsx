@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Icon } from '../components/Icon';
-import { ConfirmDialog, ConnectGuide, CopyButton, Modal, Spinner, UrlRow, useToast } from '../components/ui';
+import { AgentPrompt, ConfirmDialog, ConnectGuide, CopyButton, Modal, Spinner, UrlRow, useToast } from '../components/ui';
 import { formatDate, relativeTime, useI18n } from '../i18n';
 import { api, cx, mcpUrl, navigate, useApp, useLocation, type TokenInfo } from '../lib';
 
@@ -14,6 +14,26 @@ function KindLabel({ tk }: { tk: TokenInfo }) {
   );
 }
 
+/** Which AIs used a credential, most recent first; the full list is in the tooltip. */
+function UsedBy({ tk, className }: { tk: TokenInfo; className?: string }) {
+  const { t, lang } = useI18n();
+  const names = (tk.clients ?? []).map((c) => c.name);
+  if (!names.length)
+    return (
+      <span className={cx('text-muted', className)} title={t.tokens.usedByNone} aria-label={t.tokens.usedByNone}>
+        —
+      </span>
+    );
+  const shown = names.slice(0, 3);
+  const sep = lang === 'zh' ? '、' : ', ';
+  return (
+    <span className={cx('text-ink-2', className)} title={names.join(sep)}>
+      {shown.join(sep)}
+      {names.length > shown.length && <span className="tnum text-muted"> +{names.length - shown.length}</span>}
+    </span>
+  );
+}
+
 export function Tokens() {
   const { t, lang } = useI18n();
   const { config } = useApp();
@@ -23,12 +43,16 @@ export function Tokens() {
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
-  const [created, setCreated] = useState<{ token: string; info: TokenInfo } | null>(null);
+  const [created, setCreated] = useState<{
+    token: string;
+    info: TokenInfo;
+  } | null>(null);
   const [toRevoke, setToRevoke] = useState<TokenInfo | null>(null);
   // The created token is shown once: closing is deliberate, and we check it was copied first.
   const [copiedOnce, setCopiedOnce] = useState(false);
   const [confirmClose, setConfirmClose] = useState(false);
   const url = mcpUrl(config);
+  const origin = url.replace(/\/mcp$/, '');
   const { search } = useLocation();
   useEffect(() => {
     // /tokens?new=1 (from the empty dashboard) opens the create dialog directly.
@@ -37,6 +61,11 @@ export function Tokens() {
       navigate('/tokens', true);
     }
   }, [search]);
+
+  // Prefill the suggested name: one universal token is the expected setup.
+  useEffect(() => {
+    if (creating) setName((n) => n || t.tokens.namePlaceholder);
+  }, [creating, t.tokens.namePlaceholder]);
 
   const load = useCallback(async () => {
     const r = await api<{ tokens: TokenInfo[] }>('/tokens');
@@ -52,7 +81,10 @@ export function Tokens() {
     setBusy(true);
     setError('');
     try {
-      const r = await api<{ token: string; info: TokenInfo }>('/tokens', { method: 'POST', json: { name: name.trim() } });
+      const r = await api<{ token: string; info: TokenInfo }>('/tokens', {
+        method: 'POST',
+        json: { name: name.trim() },
+      });
       setCreated(r);
       setCopiedOnce(false);
       setConfirmClose(false);
@@ -120,9 +152,20 @@ export function Tokens() {
         </div>
         <div className="min-w-0">
           <p className="text-[14px] leading-[1.7] text-ink-2">{t.tokens.webSub}</p>
-          <div className="mt-3 max-w-[560px]">
+          <div className="mt-3 max-w-[720px]">
             <UrlRow url={url} />
           </div>
+        </div>
+      </section>
+
+      {/* Copy-to-AI prompt (placeholder token; the created dialog fills in the real one). */}
+      <section className="mt-8 grid gap-3 border-t border-line pt-6 md:grid-cols-[240px_minmax(0,1fr)] md:gap-8">
+        <div>
+          <h2 className="text-[14px] font-semibold">{t.tokens.promptTitle}</h2>
+          <p className="mt-1 text-[13px] leading-[1.6] text-muted">{t.tokens.promptSub}</p>
+        </div>
+        <div className="min-w-0 max-w-[720px]">
+          <AgentPrompt origin={origin} />
         </div>
       </section>
 
@@ -155,6 +198,7 @@ export function Tokens() {
               <thead>
                 <tr className="border-b border-line bg-sunken/60 text-[12px] text-muted">
                   <th className="py-2.5 pl-5 font-medium">{t.tokens.name}</th>
+                  <th className="px-3 py-2.5 font-medium">{t.tokens.usedBy}</th>
                   <th className="px-3 py-2.5 font-medium">{t.tokens.kind}</th>
                   <th className="px-3 py-2.5 font-medium">{t.tokens.prefix}</th>
                   <th className="px-3 py-2.5 text-right font-medium">{t.tokens.lastUsed}</th>
@@ -170,9 +214,11 @@ export function Tokens() {
                   const m = meta(tk);
                   return (
                     <tr key={tk.id} className={cx(revoked && 'text-muted')}>
-                      <td className="max-w-[280px] py-3 pl-5">
+                      <td className="max-w-[240px] py-3 pl-5">
                         <p className={cx('truncate text-[14px] font-medium', revoked ? 'text-muted line-through decoration-line-strong' : 'text-ink')}>{tk.name}</p>
-                        {tk.lastClient && tk.lastClient !== tk.name && <p className="mt-0.5 truncate text-[12px] text-muted">{t.tokens.lastClient}{tk.lastClient}</p>}
+                      </td>
+                      <td className="max-w-[300px] px-3 py-3">
+                        <UsedBy tk={tk} className="line-clamp-2 text-[13px]" />
                       </td>
                       <td className="px-3 py-3 whitespace-nowrap">
                         <KindLabel tk={tk} />
@@ -211,6 +257,13 @@ export function Tokens() {
                           <KindLabel tk={tk} />
                           {tk.kind === 'bearer' && <span className="font-mono text-ink-2">{tk.prefix}…</span>}
                         </p>
+                        {!!tk.clients?.length && (
+                          <p className="mt-1 text-[12px] text-muted">
+                            {t.tokens.usedBy}
+                            {lang === 'zh' ? '：' : ': '}
+                            <UsedBy tk={tk} />
+                          </p>
+                        )}
                         <p className="tnum mt-1 text-[12px] text-muted">
                           <span className="whitespace-nowrap">
                             {t.tokens.lastUsed} {m.used}
@@ -250,7 +303,14 @@ export function Tokens() {
             <p className="mt-2 text-[14px] leading-[1.7] text-ink-2">{t.tokens.createSub}</p>
             <label className="mt-5 block">
               <span className="mb-1.5 block text-[13px] font-medium text-ink-2">{t.tokens.name}</span>
-              <input className="input h-10 text-[16px] sm:text-[14px]" value={name} maxLength={48} onChange={(e) => setName(e.target.value)} placeholder={t.tokens.namePlaceholder} autoFocus />
+              <input
+                className="input h-10 text-[16px] sm:text-[14px]"
+                value={name}
+                maxLength={48}
+                onChange={(e) => setName(e.target.value)}
+                placeholder={t.tokens.namePlaceholder}
+                autoFocus
+              />
             </label>
             {error && <p className="mt-2 text-[13px] text-danger">{error}</p>}
             <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
@@ -279,8 +339,16 @@ export function Tokens() {
               </code>
               <CopyButton text={created.token} onCopied={markCopied} />
             </div>
-            <h3 className="mt-6 mb-3 text-[13px] font-semibold text-ink-2">{t.tokens.configTitle}</h3>
-            <ConnectGuide url={url} token={created.token} compact filled onCopied={markCopied} />
+            <AgentPrompt origin={origin} token={created.token} onCopied={markCopied} className="mt-5" />
+            <details className="group mt-5">
+              <summary className="flex cursor-pointer list-none items-center gap-1.5 text-[13px] font-semibold text-ink-2 hover:text-ink">
+                <Icon name="chevronRight" size={14} className="text-muted transition-transform group-open:rotate-90" />
+                {t.connect.manual}
+              </summary>
+              <div className="mt-3">
+                <ConnectGuide url={url} token={created.token} compact filled onCopied={markCopied} />
+              </div>
+            </details>
             {confirmClose ? (
               <div className="mt-6 rounded-md bg-warn-wash p-4" role="alert">
                 <p className="text-[14px] leading-[1.6] text-warn-ink">{t.tokens.notCopied}</p>

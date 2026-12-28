@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { buildAgentPrompt, buildShortPrompt, isRealToken, type PromptKind } from '../agentPrompt';
 import { useI18n } from '../i18n';
 import { cx } from '../lib';
 import { Icon } from './Icon';
@@ -324,7 +325,7 @@ export function snippets(url: string, token: string) {
     },
     codex: {
       lang: '~/.codex/config.toml',
-      code: `[mcp_servers.memgate]\ncommand = "npx"\nargs = ["-y", "memgate-cli"]\nenv = { MEMGATE_TOKEN = "${token}", MEMGATE_URL = "${url}" }`,
+      code: `[mcp_servers.memgate]\nurl = "${url}"\nhttp_headers = { Authorization = "Bearer ${token}" }`,
     },
     cli: {
       lang: 'mcp.json (stdio)',
@@ -396,5 +397,79 @@ export function UrlRow({ url }: { url: string }) {
       <code className="min-w-0 flex-1 font-mono text-[13px] break-all sm:truncate sm:break-normal">{url}</code>
       <CopyButton text={url} />
     </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Copy-to-AI prompt: the one thing a user pastes into any AI to get it connected and following
+// the memory rules. `token` is the real token (token-created dialog) or omitted (placeholder).
+
+export function AgentPrompt({ origin, token, onCopied, initial = 'agent', className }: { origin: string; token?: string; onCopied?: () => void; initial?: PromptKind; className?: string }) {
+  const { t, lang } = useI18n();
+  const [kind, setKind] = useState<PromptKind>(initial);
+  const { copied, copy } = useCopy();
+  const text = buildAgentPrompt({ origin, token, lang, kind });
+  const short = buildShortPrompt({ origin, token, lang });
+  const real = isRealToken(token);
+  return (
+    <div className={cx('rounded-lg border border-line-strong bg-surface', className)} data-testid="agent-prompt">
+      <div className="flex flex-col gap-3 px-4 pt-4 sm:flex-row sm:items-center sm:justify-between">
+        <h3 className="text-[15px] font-semibold">{t.prompt.title}</h3>
+        <Segmented
+          value={kind}
+          onChange={setKind}
+          label={t.prompt.kindLabel}
+          options={[
+            { value: 'agent', label: t.prompt.kindAgent },
+            { value: 'chat', label: t.prompt.kindChat },
+          ]}
+        />
+      </div>
+      <p className="px-4 pt-2 text-[13px] leading-[1.65] text-ink-2">{kind === 'agent' ? t.prompt.agentHint : t.prompt.chatHint}</p>
+      <div className="mx-4 mt-3 rounded-md border border-line bg-sunken">
+        <pre
+          className="max-h-[188px] overflow-y-auto px-3 py-2.5 font-sans text-[13px] leading-[1.7] break-words whitespace-pre-wrap text-ink"
+          aria-label={t.prompt.preview}
+          tabIndex={0}
+          data-testid="agent-prompt-text"
+        >
+          {text}
+        </pre>
+      </div>
+      <div className="flex flex-col gap-3 px-4 pt-3 pb-4 sm:flex-row sm:items-center sm:justify-between">
+        <button
+          type="button"
+          className="btn btn-primary"
+          onClick={() => {
+            copy(text);
+            onCopied?.();
+          }}
+        >
+          <Icon name={copied ? 'check' : 'copy'} />
+          <span aria-live="polite">{copied ? t.prompt.copied : t.prompt.copy}</span>
+        </button>
+        {kind === 'agent' ? <ShortPromptButton text={short} onCopied={onCopied} /> : null}
+      </div>
+      {!real && kind === 'agent' && <p className="border-t border-line px-4 py-2.5 text-[12px] leading-[1.6] text-muted">{t.prompt.placeholder}</p>}
+    </div>
+  );
+}
+
+function ShortPromptButton({ text, onCopied }: { text: string; onCopied?: () => void }) {
+  const { t } = useI18n();
+  const { copied, copy } = useCopy();
+  return (
+    <button
+      type="button"
+      className="btn btn-sm btn-ghost -mx-3 self-start sm:mx-0 sm:self-auto"
+      title={text}
+      onClick={() => {
+        copy(text);
+        onCopied?.();
+      }}
+    >
+      <Icon name={copied ? 'check' : 'link'} size={14} className={copied ? 'text-ok' : 'text-muted'} />
+      <span aria-live="polite">{copied ? t.prompt.copied : t.prompt.short}</span>
+    </button>
   );
 }
