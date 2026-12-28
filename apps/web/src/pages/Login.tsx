@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { GitHubMark, Icon, Logo } from '../components/Icon';
+import { Brand, GitHubMark, Icon } from '../components/Icon';
 import { LangToggle } from '../components/ui';
 import { useI18n } from '../i18n';
 import { Link, navigate, selfHostUrl, signInOpen, useApp, useLocation } from '../lib';
@@ -37,60 +37,58 @@ export function Login() {
   const devHref = `/auth/dev?login=demo&next=${encodeURIComponent(next)}`;
 
   return (
-    <div className="flex min-h-screen flex-col bg-[radial-gradient(1200px_600px_at_50%_-200px,#fff_0%,#f5f5f7_70%)]">
-      <header className="mx-auto flex h-16 w-full max-w-[1120px] items-center justify-between px-5 sm:px-8">
-        <Link href="/" className="flex items-center gap-2.5 text-[17px] font-semibold tracking-tight">
-          <Logo size={26} />
-          MemGate
+    <div className="flex min-h-screen flex-col bg-paper">
+      <header className="mx-auto flex h-14 w-full max-w-[1200px] items-center justify-between px-5 sm:px-8">
+        <Link href="/" className="rounded-sm">
+          <Brand />
         </Link>
         <LangToggle />
       </header>
-      <main className="flex flex-1 items-start justify-center px-5 pt-8 pb-16 sm:items-center sm:pt-0">
-        <div className="animate-fade-up w-full max-w-[420px]">
-          <div className="card p-8 sm:p-10">
-            <h1 className="font-display text-center text-[26px] font-semibold tracking-[-0.025em]">{t.login.title}</h1>
-            <p className="mt-3 text-center text-[15px] leading-relaxed text-muted">{open === false ? t.login.notConfigured : t.login.sub}</p>
+      <main className="flex flex-1 items-start justify-center px-5 pt-10 pb-16 sm:pt-[12vh]">
+        <div className="w-full max-w-[400px]">
+          <div className="panel p-6 sm:p-8">
+            <h1 className="text-[22px] font-semibold">{t.login.title}</h1>
+            <p className="mt-2 text-[14px] leading-[1.7] text-ink-2">{open === false ? t.login.notConfigured : t.login.sub}</p>
 
             {forOAuth && (
-              <div className="mt-6 flex items-center gap-2.5 rounded-xl bg-accent-soft px-3.5 py-3 text-[13.5px] text-accent-ink">
-                <Icon name="link" size={16} />
+              <div className="mt-5 flex items-start gap-2 rounded-md bg-sunken px-3 py-2.5 text-[13px] leading-[1.6] text-ink-2">
+                <Icon name="link" className="mt-0.5 shrink-0 text-muted" />
                 <span>{t.login.continueTo}</span>
               </div>
             )}
             {error && !(open === false && error === 'github_not_configured') && (
-              <div className="mt-6 flex items-start gap-2.5 rounded-xl bg-danger-soft px-3.5 py-3 text-[13.5px] text-danger" role="alert">
-                <Icon name="alert" size={16} className="mt-0.5 shrink-0" />
+              <div className="mt-5 flex items-start gap-2 rounded-md bg-danger-wash px-3 py-2.5 text-[13px] leading-[1.6] text-danger" role="alert">
+                <Icon name="alert" className="mt-0.5 shrink-0" />
                 <span>{t.login.errors[error] ?? t.common.error}</span>
               </div>
             )}
 
-            <div className="mt-8 space-y-3">
+            <div className="mt-6 space-y-2">
               {config?.github !== false && (
-                <a href={githubHref} className="btn btn-lg w-full bg-ink text-white hover:bg-black">
-                  <GitHubMark size={20} />
+                <a href={githubHref} className="btn btn-lg btn-primary w-full">
+                  <GitHubMark size={18} />
                   {t.login.github}
                 </a>
               )}
               {open === false && (
-                <a href={selfHostUrl(config)} target="_blank" rel="noreferrer" className="btn btn-secondary btn-lg w-full">
+                <a href={selfHostUrl(config)} target="_blank" rel="noreferrer" className="btn btn-lg btn-secondary w-full">
                   <Icon name="server" size={18} />
                   {t.login.guide}
                 </a>
               )}
               {config?.devLogin && (
-                <a href={devHref} className="btn btn-secondary btn-lg w-full">
+                <a href={devHref} className="btn btn-lg btn-secondary w-full">
                   <Icon name="terminal" size={18} />
                   {t.login.dev}
                 </a>
               )}
             </div>
-            {open !== false && <p className="mt-7 text-center text-[13px] leading-relaxed text-muted">{t.login.terms}</p>}
+            {open !== false && <p className="mt-6 border-t border-line pt-4 text-[12px] leading-[1.7] text-muted">{t.login.terms}</p>}
           </div>
-          <div className="mt-6 text-center">
-            <Link href="/" className="text-[14px] text-muted hover:text-ink">
-              ← {t.login.back}
-            </Link>
-          </div>
+          <Link href="/" className="mt-5 inline-flex items-center gap-1 text-[13px] text-muted hover:text-ink">
+            <Icon name="arrowRight" size={14} className="rotate-180" />
+            {t.login.back}
+          </Link>
         </div>
       </main>
     </div>

@@ -75,17 +75,16 @@ export function Modal({
   if (!open) return null;
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-end justify-center p-0 sm:items-center sm:p-6" role="presentation">
-      <div className="animate-fade-in absolute inset-0 bg-black/25 backdrop-blur-[3px]" onClick={() => dismissible && onClose()} />
+      <div className="animate-fade-in absolute inset-0 bg-[rgb(28_27_25/0.32)]" onClick={() => dismissible && onClose()} />
       <div
         ref={panel}
         role="dialog"
         aria-modal="true"
         aria-labelledby={labelledBy}
         tabIndex={-1}
-        className="animate-scale-in relative max-h-[92vh] w-full overflow-y-auto rounded-t-[24px] border border-hairline bg-white p-6 outline-none sm:rounded-[24px] sm:p-8"
-        style={{ maxWidth: width, boxShadow: 'var(--shadow-lift)' }}
+        className="animate-rise-in relative max-h-[92vh] w-full overflow-y-auto rounded-t-xl border border-line bg-surface p-6 outline-none sm:rounded-xl"
+        style={{ maxWidth: width, boxShadow: 'var(--shadow-float)' }}
       >
-        <div className="mx-auto -mt-2 mb-4 h-[5px] w-9 rounded-full bg-black/15 sm:hidden" aria-hidden="true" />
         {children}
       </div>
     </div>,
@@ -108,15 +107,13 @@ export function ConfirmDialog(props: {
 }) {
   return (
     <Modal open={props.open} onClose={props.onClose} width={440} labelledBy="confirm-title">
-      <div className={cx('mb-4 flex h-11 w-11 items-center justify-center rounded-full', props.danger ? 'bg-danger-soft text-danger' : 'bg-accent-soft text-accent')}>
-        <Icon name={props.danger ? 'alert' : 'check'} size={22} />
-      </div>
-      <h2 id="confirm-title" className="font-display text-[21px] font-semibold tracking-tight">
+      <h2 id="confirm-title" className="flex items-center gap-2 text-[18px] font-semibold">
+        {props.danger && <Icon name="alert" size={18} className="shrink-0 text-danger" />}
         {props.title}
       </h2>
-      <div className="mt-2 text-[15px] leading-relaxed text-muted">{props.body}</div>
+      <div className="mt-2 text-[14px] leading-[1.7] text-ink-2">{props.body}</div>
       {props.children}
-      <div className="mt-7 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+      <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
         <button className="btn btn-secondary" onClick={props.onClose} data-autofocus>
           {props.cancelLabel}
         </button>
@@ -173,13 +170,13 @@ export function CopyButton({ text, className, label, onCopied }: { text: string;
         onCopied?.();
       }}
       className={cx(
-        'inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3 text-[13px] font-medium transition-colors',
-        copied ? 'bg-ok/10 text-ok' : 'bg-black/[0.04] text-ink-2 hover:bg-black/[0.07]',
+        'inline-flex h-7 shrink-0 items-center gap-1.5 rounded-sm border px-2 text-[12px] font-medium transition-colors',
+        copied ? 'border-ok/30 bg-surface text-ok' : 'border-line-strong bg-surface text-ink-2 hover:bg-hover hover:text-ink',
         className,
       )}
       aria-label={label === false ? (copied ? t.tokens.copied : t.tokens.copy) : undefined}
     >
-      <Icon name={copied ? 'check' : 'copy'} size={15} />
+      <Icon name={copied ? 'check' : 'copy'} size={14} />
       <span aria-live="polite" className={cx(label === false && 'sr-only')}>
         {copied ? t.tokens.copied : t.tokens.copy}
       </span>
@@ -190,14 +187,14 @@ export function CopyButton({ text, className, label, onCopied }: { text: string;
 /** Code snippet. `wrap` breaks long lines (token snippets must be fully visible) and caps the height. */
 export function CodeBlock({ code, lang, wrap, onCopied }: { code: string; lang?: string; wrap?: boolean; onCopied?: () => void }) {
   return (
-    <div className="group relative overflow-hidden rounded-2xl border border-hairline bg-[#fafafc]">
-      <div className="flex items-center justify-between border-b border-hairline px-4 py-2">
+    <div className="overflow-hidden rounded-md border border-line bg-sunken">
+      <div className="flex h-10 items-center justify-between border-b border-line pr-1.5 pl-3">
         <span className="font-mono text-[12px] text-muted">{lang ?? ''}</span>
         <CopyButton text={code} onCopied={onCopied} />
       </div>
       <pre
         className={cx(
-          'px-4 py-3.5 font-mono text-[12.5px] leading-[1.7] text-ink',
+          'px-3 py-3 font-mono text-[12.5px] leading-[1.7] text-ink',
           wrap ? 'max-h-[240px] overflow-y-auto break-all whitespace-pre-wrap' : 'overflow-x-auto whitespace-pre max-sm:break-all max-sm:whitespace-pre-wrap',
         )}
       >
@@ -241,7 +238,7 @@ export function Segmented<T extends string>({ value, options, onChange, classNam
   const { ref, fade } = useOverflowFade<HTMLDivElement>();
   return (
     <div className={cx('max-w-full', className)}>
-      <div ref={ref} className={cx('no-scrollbar inline-flex max-w-full overflow-x-auto rounded-full bg-black/[0.045] p-1', fade && 'fade-x')} role="group" aria-label={label}>
+      <div ref={ref} className={cx('no-scrollbar inline-flex max-w-full overflow-x-auto rounded-sm border border-line bg-sunken p-0.5', fade && 'fade-x')} role="group" aria-label={label}>
         {options.map((o) => (
           <button
             key={o.value}
@@ -249,8 +246,8 @@ export function Segmented<T extends string>({ value, options, onChange, classNam
             aria-pressed={o.value === value}
             onClick={() => onChange(o.value)}
             className={cx(
-              'h-8 shrink-0 rounded-full px-3.5 text-[13px] font-medium whitespace-nowrap transition-all duration-200',
-              o.value === value ? 'bg-white text-ink shadow-[0_1px_3px_rgba(0,0,0,0.1)]' : 'text-muted hover:text-ink',
+              'h-7 shrink-0 rounded-xs px-2.5 text-[13px] font-medium whitespace-nowrap transition-colors duration-150',
+              o.value === value ? 'bg-surface text-ink shadow-[0_0_0_1px_var(--color-line-strong)]' : 'text-muted hover:text-ink',
             )}
           >
             {o.label}
@@ -267,7 +264,7 @@ export function Segmented<T extends string>({ value, options, onChange, classNam
 export function LangToggle({ className }: { className?: string }) {
   const { lang, setLang, t } = useI18n();
   return (
-    <div className={cx('inline-flex h-8 items-center rounded-full bg-black/[0.045] p-0.5 text-[13px] font-medium', className)} role="group" aria-label={t.common.lang}>
+    <div className={cx('inline-flex h-8 items-center rounded-sm border border-line bg-sunken p-0.5 text-[12px] font-medium', className)} role="group" aria-label={t.common.lang}>
       {(['zh', 'en'] as const).map((l) => (
         <button
           key={l}
@@ -275,7 +272,7 @@ export function LangToggle({ className }: { className?: string }) {
           onClick={() => setLang(l)}
           aria-pressed={lang === l}
           lang={l === 'zh' ? 'zh-CN' : 'en'}
-          className={cx('h-7 min-w-[36px] rounded-full px-2 transition-all', lang === l ? 'bg-white text-ink shadow-[0_1px_3px_rgba(0,0,0,0.1)]' : 'text-muted hover:text-ink')}
+          className={cx('h-[26px] min-w-[32px] rounded-xs px-1.5 transition-colors', lang === l ? 'bg-surface text-ink shadow-[0_0_0_1px_var(--color-line-strong)]' : 'text-muted hover:text-ink')}
         >
           {l === 'zh' ? '中' : 'EN'}
         </button>
@@ -302,9 +299,9 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     <ToastCtx.Provider value={show}>
       {children}
       {msg && (
-        <div key={msg.id} className="animate-fade-up pointer-events-none fixed inset-x-0 bottom-6 z-[60] flex justify-center px-4" role="status" aria-live="polite">
-          <div className="flex items-center gap-2 rounded-full border border-hairline bg-white/90 px-4 py-2.5 text-[14px] text-ink backdrop-blur" style={{ boxShadow: 'var(--shadow-lift)' }}>
-            <Icon name="check" size={16} className="text-ok" />
+        <div key={msg.id} className="animate-rise-in pointer-events-none fixed inset-x-0 bottom-6 z-[60] flex justify-center px-4" role="status" aria-live="polite">
+          <div className="flex items-center gap-2 rounded-md bg-ink px-3.5 py-2.5 text-[14px] text-white" style={{ boxShadow: 'var(--shadow-float)' }}>
+            <Icon name="check" size={16} className="text-[#9fd3ad]" />
             {msg.text}
           </div>
         </div>
@@ -340,9 +337,9 @@ export function snippets(url: string, token: string) {
   };
 }
 
-export function ConnectGuide({ url, token, compact, filled, onCopied }: { url: string; token: string; compact?: boolean; filled?: boolean; onCopied?: () => void }) {
+export function ConnectGuide({ url, token, compact, filled, onCopied, initial }: { url: string; token: string; compact?: boolean; filled?: boolean; onCopied?: () => void; initial?: ClientKey }) {
   const { t } = useI18n();
-  const [tab, setTab] = useState<ClientKey | 'remote'>(compact ? 'claude-code' : 'claude-ai');
+  const [tab, setTab] = useState<ClientKey | 'remote'>(initial ?? (compact ? 'claude-code' : 'claude-ai'));
   const s = snippets(url, token);
   const options: { value: ClientKey | 'remote'; label: string }[] = [
     ...(compact
@@ -362,14 +359,14 @@ export function ConnectGuide({ url, token, compact, filled, onCopied }: { url: s
     const steps = tab === 'claude-ai' ? ['Settings', 'Connectors', 'Add custom connector'] : ['Settings', 'Apps & Connectors', 'Advanced', 'Developer mode', 'Create'];
     body = (
       <div className="space-y-3">
-        <p className="text-[14px] leading-relaxed text-muted">{t.connect.oauthHint}</p>
+        <p className="text-[14px] leading-[1.7] text-ink-2">{t.connect.oauthHint}</p>
         <UrlRow url={url} />
         <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1.5 text-[13px] text-muted">
           <span>{t.connect.path}</span>
           {steps.map((st, i) => (
             <span key={st} className="inline-flex items-center gap-1.5">
-              {i > 0 && <span aria-hidden="true">→</span>}
-              <span className="kbd-code font-sans text-[12.5px] text-ink-2">{st}</span>
+              {i > 0 && <Icon name="chevronRight" size={14} className="text-faint" />}
+              <span className="kbd-code text-[12px] text-ink-2">{st}</span>
             </span>
           ))}
         </p>
@@ -379,14 +376,14 @@ export function ConnectGuide({ url, token, compact, filled, onCopied }: { url: s
     const snip = s[tab];
     body = (
       <div className="space-y-3">
-        <p className="text-[14px] leading-relaxed text-muted">{filled ? t.connect.filledHint : tab === 'cli' ? t.connect.cliHint : t.connect.tokenHint}</p>
+        <p className="text-[14px] leading-[1.7] text-ink-2">{filled ? t.connect.filledHint : tab === 'cli' ? t.connect.cliHint : t.connect.tokenHint}</p>
         <CodeBlock code={snip.code} lang={snip.lang} wrap={filled} onCopied={onCopied} />
       </div>
     );
   }
   return (
     <div>
-      <Segmented value={tab} onChange={setTab} options={options} className="mb-4" />
+      <Segmented value={tab} onChange={setTab} options={options} className="mb-4" label={t.connect.clientLabel} />
       {body}
     </div>
   );
@@ -395,7 +392,7 @@ export function ConnectGuide({ url, token, compact, filled, onCopied }: { url: s
 /** A copyable URL; wraps instead of truncating on narrow screens. */
 export function UrlRow({ url }: { url: string }) {
   return (
-    <div className="flex items-center gap-2 rounded-2xl border border-hairline bg-[#fafafc] py-2 pr-2 pl-4">
+    <div className="flex min-h-10 items-center gap-2 rounded-md border border-line bg-sunken py-1.5 pr-1.5 pl-3">
       <code className="min-w-0 flex-1 font-mono text-[13px] break-all sm:truncate sm:break-normal">{url}</code>
       <CopyButton text={url} />
     </div>
