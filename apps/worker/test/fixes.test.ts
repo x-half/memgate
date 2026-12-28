@@ -164,7 +164,7 @@ describe('H2: per-user ceilings', () => {
     // Loop long enough to cover a minute-window boundary falling inside the run.
     let accountLimited = false;
     for (let i = 0; i < 400 && !accountLimited; i++) {
-      const r = await rpc(tokens[i % 4]!, call(i, 'memory_upsert', { topic: 'rl', title: `m${i % 20}`, content: `v${i}` }));
+      const r = await rpc(tokens[i % 4]!, call(i, 'memory_upsert', { topic: 'rl', title: `m${i % 20}`, content: `v${i}`, agent: 'Vitest' }));
       if (r.status === 429) {
         const body = (await r.json()) as { error: { message: string } };
         expect(body.error.message).toMatch(/per account/);
@@ -177,7 +177,7 @@ describe('H2: per-user ceilings', () => {
     const tv = await bearer(v.id);
     const day = Math.floor(Date.now() / 86_400_000) * 86_400_000;
     await DB.prepare(`INSERT INTO rate_limits (key, window_start, count) VALUES (?, ?, ?)`).bind(`day:${v.id}:w`, day, LIMITS.userWritesPerDay).run();
-    const r = await rpc(tv, call(1, 'memory_upsert', { topic: 'rl', title: 'x', content: 'y' }));
+    const r = await rpc(tv, call(1, 'memory_upsert', { topic: 'rl', title: 'x', content: 'y', agent: 'Vitest' }));
     expect(r.status).toBe(429);
     expect(((await r.json()) as { error: { message: string } }).error.message).toMatch(/Daily limit/);
     // Reads are not affected by the write quota.

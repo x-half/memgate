@@ -161,7 +161,7 @@ api.get('/export', async (c) => {
   });
 });
 
-const tokenJson = (t: TokenRow) => ({
+const tokenJson = (t: TokenRow, clients: { name: string; at: number }[] = []) => ({
   id: t.id,
   kind: t.kind,
   name: t.name,
@@ -170,6 +170,8 @@ const tokenJson = (t: TokenRow) => ({
   lastUsedAt: t.last_used_at,
   revokedAt: t.revoked_at,
   createdAt: t.created_at,
+  /** AIs that used this credential, most recent first (from audit + MCP sessions). */
+  clients,
 });
 
 /** tokenIds of every OAuth grant the user currently holds, or null if the listing failed. */
@@ -202,7 +204,8 @@ api.get('/tokens', async (c) => {
     const live = await liveGrantTokenIds(c.env, s.user.id);
     if (live && (await repo.reconcileOAuth(live)).length) tokens = await repo.list();
   }
-  return c.json({ tokens: tokens.map(tokenJson) });
+  const clients = await repo.clientsByToken();
+  return c.json({ tokens: tokens.map((t) => tokenJson(t, clients.get(t.id))) });
 });
 
 api.post('/tokens', async (c) => {

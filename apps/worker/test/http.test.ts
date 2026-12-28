@@ -87,12 +87,18 @@ describe('MCP protocol (legacy era)', () => {
     const read = (await (await rpc(tokA, call(4, 'memory_read_topic', { topic: 'food' }), h)).json()) as { result: { content: { text: string }[] } };
     expect(read.result.content[0]!.text).toContain('via Claude Code');
 
-    // Without a session, a shared bearer token does not borrow its last client's name (L5).
-    const up2 = (await (await rpc(tokA, call(5, 'memory_upsert', { topic: 'food', title: '茶', content: '喜欢乌龙茶' }))).json()) as {
+    // Without a session, a shared bearer token does not borrow its last client's name (L5):
+    // the write is refused until the caller names itself, and the agent argument is recorded.
+    const refused = (await (await rpc(tokA, call(5, 'memory_upsert', { topic: 'food', title: '茶', content: '喜欢乌龙茶' }))).json()) as {
+      result: { isError: boolean; content: { text: string }[] };
+    };
+    expect(refused.result.isError).toBe(true);
+    expect(refused.result.content[0]!.text).toContain('agent:');
+    const up2 = (await (await rpc(tokA, call(5, 'memory_upsert', { topic: 'food', title: '茶', content: '喜欢乌龙茶', agent: 'Pickle' }))).json()) as {
       result: { structuredContent: { id: string } };
     };
     const read2 = (await (await rpc(tokA, call(6, 'memory_search', { query: '乌龙茶' }))).json()) as { result: { content: { text: string }[] } };
-    expect(read2.result.content[0]!.text).toContain('via unknown (token alice-cli)');
+    expect(read2.result.content[0]!.text).toContain('via Pickle');
     expect(up2.result.structuredContent.id).not.toBe(id);
 
     const ping = (await (await rpc(tokA, { jsonrpc: '2.0', id: 7, method: 'ping' }, h)).json()) as { result: object };
@@ -124,13 +130,13 @@ describe('MCP protocol (legacy era)', () => {
     expect(invalid.status).toBe(400);
     expect(((await invalid.json()) as { error: { code: number } }).error.code).toBe(-32600);
 
-    const badArgs = (await (await rpc(tokA, call(4, 'memory_upsert', { topic: 'Not A Slug', title: 'x', content: 'y' }))).json()) as {
+    const badArgs = (await (await rpc(tokA, call(4, 'memory_upsert', { topic: 'Not A Slug', title: 'x', content: 'y', agent: 'Vitest' }))).json()) as {
       result: { isError: boolean; content: { text: string }[] };
     };
     expect(badArgs.result.isError).toBe(true);
     expect(badArgs.result.content[0]!.text).toMatch(/topic/);
 
-    const secret = (await (await rpc(tokA, call(5, 'memory_upsert', { topic: 'x', title: 'k', content: 'password: hunter22' }))).json()) as {
+    const secret = (await (await rpc(tokA, call(5, 'memory_upsert', { topic: 'x', title: 'k', content: 'password: hunter22', agent: 'Vitest' }))).json()) as {
       result: { isError: boolean; content: { text: string }[] };
     };
     expect(secret.result.isError).toBe(true);
@@ -328,7 +334,7 @@ describe('console API', () => {
     const tok = await createToken(tmp);
     let limited = 0;
     for (let i = 0; i < 125; i++) {
-      const r = await rpc(tok, call(i, 'memory_archive', { id: 'mem_0000000000000000000000' }));
+      const r = await rpc(tok, call(i, 'memory_archive', { id: 'mem_0000000000000000000000', agent: 'Vitest' }));
       if (r.status === 429) limited++;
     }
     expect(limited).toBeGreaterThanOrEqual(1);

@@ -9,6 +9,7 @@
 import { AuthorizationError, CimdFetchError, OAuthError, OAuthProvider } from '@cloudflare/workers-oauth-provider';
 import { Hono } from 'hono';
 import { getCookie } from 'hono/cookie';
+import { agentGuide } from './agentGuide';
 import { authRoutes } from './auth/routes';
 import { loadSession, type AppEnv } from './auth/session';
 import { api } from './console/api';
@@ -28,6 +29,23 @@ app.route('/auth', authRoutes);
 app.route('/api', api);
 
 app.get('/healthz', (c) => c.json({ ok: true }));
+
+// Public, token-free setup guide for AIs ("read <url>/agent.md and set yourself up").
+const guideResponse = (env: Env, type: string, head: boolean) =>
+  new Response(head ? null : agentGuide(env.PUBLIC_URL), {
+    headers: {
+      'Content-Type': `${type}; charset=utf-8`,
+      'Cache-Control': 'public, max-age=600, s-maxage=3600',
+      'Access-Control-Allow-Origin': '*',
+      'X-Content-Type-Options': 'nosniff',
+    },
+  });
+for (const [path, type] of [
+  ['/agent.md', 'text/markdown'],
+  ['/agent.txt', 'text/plain'],
+] as const) {
+  app.on(['GET', 'HEAD'], path, (c) => guideResponse(c.env, type, c.req.method === 'HEAD'));
+}
 
 // ---------------------------------------------------------------------------
 // OAuth consent (the authorize endpoint is ours; the provider validates everything)

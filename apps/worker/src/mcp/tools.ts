@@ -5,12 +5,29 @@ import { excerpt } from '../lib/search';
 import { archiveInput, briefInput, formatZodError, readTopicInput, searchInput, upsertInput } from '../lib/validation';
 import { MemoryRepo, RepoError, type Actor, type Memory } from '../repo';
 
-export const SERVER_INSTRUCTIONS = [
-  "MemGate is the user's long-term memory, shared by every AI tool they connect (Claude, ChatGPT, Cursor, Claude Code, Codex, …).",
-  'At the start of a conversation call memory_brief once. Before answering anything that may depend on the user\'s preferences, history, projects or people, call memory_search.',
-  'Save durable facts with memory_upsert (update an existing memory rather than duplicating it); archive outdated ones with memory_archive.',
-  'Never store secrets, passwords, keys, tokens or ID/card numbers; they are rejected. The user can read everything you store in their MemGate console.',
-].join(' ');
+/** Usage rules sent to every connected AI in the initialize result (`instructions`). */
+export const serverInstructions = (publicUrl: string) => [
+  "MemGate is the user's long-term memory, shared by every AI they use (Claude, ChatGPT, Cursor, Claude Code, Codex, …). Rules:",
+  '1. Call memory_brief once at the start of each conversation.',
+  "2. Before answering anything that may depend on the user's preferences, projects, history or people, call memory_search.",
+  '3. Save only durable, reusable facts with memory_upsert (topic slug + short title + content). Search first: the same topic + title updates instead of duplicating.',
+  '4. Always pass agent: "<your product name>" (e.g. "Claude", "ChatGPT", "Cursor", "Claude Code") to memory_upsert and memory_archive; writes from an unidentified AI are refused.',
+  '5. Archive outdated or wrong facts with memory_archive and a short reason.',
+  '6. Never store secrets, passwords, keys, tokens or ID/card numbers (they are rejected).',
+  '7. When you save something, tell the user in one short sentence. The user can see everything in their MemGate console.',
+  `Full guide: ${publicUrl}/agent.md`,
+].join('\n');
+
+/** Accepted by every tool; required in practice for writes (see the identity rule in identity.ts). */
+const agentProp = {
+  type: 'string',
+  minLength: 1,
+  maxLength: 40,
+  description:
+    'Your own product name, e.g. "Claude", "ChatGPT", "Cursor", "Claude Code", "Codex". Always pass it on memory_upsert and memory_archive: ' +
+    'it is recorded as the source of the memory, and a write is refused when neither this nor your client\'s clientInfo identifies you. ' +
+    'If your client already sent clientInfo, it is combined with this ("client · agent") unless they name the same product. Letters, digits, spaces and . - _ · only.',
+} as const;
 
 const topicProp = {
   type: 'string',
@@ -25,8 +42,8 @@ export const TOOLS = [
     title: 'Memory brief',
     description:
       "Get a compact snapshot (≤ ~500 characters) of the user's long-term memory: active topics with item counts, and the 5 most recently updated memories. " +
-      'Call this once at the start of every conversation or coding session, before your first answer, so you know what is already remembered. Takes no arguments.',
-    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+      'Call this once at the start of every conversation or coding session, before your first answer, so you know what is already remembered. No arguments needed.',
+    inputSchema: { type: 'object', properties: { agent: { ...agentProp, description: 'Optional for reads: your product name.' } }, additionalProperties: false },
     annotations: { readOnlyHint: true, openWorldHint: false },
   },
   {
@@ -44,6 +61,7 @@ export const TOOLS = [
         query: { type: 'string', minLength: 1, maxLength: LIMITS.queryMax, description: 'Keywords to look for.' },
         topic: { ...topicProp, description: 'Optional: only search within this topic.' },
         limit: { type: 'integer', minimum: 1, maximum: LIMITS.searchMax, default: LIMITS.searchDefault, description: 'Maximum results (default 5, max 20).' },
+        agent: { ...agentProp, description: 'Optional for reads: your product name.' },
       },
       required: ['query'],
       additionalProperties: false,
@@ -58,7 +76,7 @@ export const TOOLS = [
       'Use it when memory_brief or memory_search points to a relevant topic and you need the complete details, e.g. before working on that project.',
     inputSchema: {
       type: 'object',
-      properties: { topic: topicProp },
+      properties: { topic: topicProp, agent: { ...agentProp, description: 'Optional for reads: your product name.' } },
       required: ['topic'],
       additionalProperties: false,
     },
@@ -72,7 +90,8 @@ export const TOOLS = [
       'Store only what will still matter in future conversations: stable preferences, decisions and their reasons, ongoing projects and their conventions, important people and context, or something the user explicitly asks you to remember. ' +
       'Do NOT store secrets, passwords, API keys, tokens, ID or card numbers (they are rejected), one-off task details, small talk, or anything the user asked you not to keep. ' +
       'To change a memory, pass its id from memory_search or memory_read_topic. Without id, an active memory with the same topic and title is updated; otherwise a new one is created. ' +
-      'Keep one subject per memory; write content as clear, self-contained statements another AI can understand later, in the user\'s language.',
+      'Keep one subject per memory; write content as clear, self-contained statements another AI can understand later, in the user\'s language. ' +
+      'Always pass agent with your product name (e.g. "Claude"); it is recorded as the memory\'s source. Afterwards tell the user briefly what you saved.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -87,6 +106,7 @@ export const TOOLS = [
           description: `Optional keywords (≤ ${LIMITS.tagsMax} tags, each ≤ ${LIMITS.tagMax} characters).`,
         },
         session_id: { type: 'string', maxLength: LIMITS.sessionIdMax, description: 'Optional identifier of the current conversation or session.' },
+        agent: agentProp,
       },
       required: ['topic', 'title', 'content'],
       additionalProperties: false,
@@ -99,12 +119,13 @@ export const TOOLS = [
     description:
       'Archive a memory that is outdated, wrong or superseded (for example the user changed a preference or a project ended). ' +
       'Archived memories no longer appear in brief, search or topic reads, but stay visible to the user in their console. ' +
-      'To correct a memory prefer memory_upsert with its id; archive when it should no longer apply at all.',
+      'To correct a memory prefer memory_upsert with its id; archive when it should no longer apply at all. Pass agent with your product name.',
     inputSchema: {
       type: 'object',
       properties: {
         id: { type: 'string', pattern: '^mem_[0-9A-Za-z]{22}$', description: 'Id of the memory to archive.' },
         reason: { type: 'string', maxLength: LIMITS.reasonMax, description: 'Optional short reason, e.g. "user switched to pnpm".' },
+        agent: agentProp,
       },
       required: ['id'],
       additionalProperties: false,

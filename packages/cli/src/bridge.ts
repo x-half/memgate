@@ -51,8 +51,9 @@ export function createBridge(config: CliConfig) {
       capabilities: { tools: {} },
       instructions:
         "MemGate is the user's long-term memory shared by all of their AI tools. Call memory_brief once at the start of a session, " +
-        'memory_search before answering anything that may depend on the user\'s preferences, history or projects, memory_upsert to save durable facts ' +
-        '(never secrets), and memory_archive for outdated ones.',
+        "memory_search before answering anything that may depend on the user's preferences, history or projects, memory_upsert to save durable facts " +
+        '(search first so the same topic + title is updated, never secrets), and memory_archive with a reason for outdated ones. ' +
+        'Always pass agent: "<your product name>" (e.g. "Claude Desktop") to memory_upsert and memory_archive. Tell the user briefly when you save something.',
     });
   let remote: Promise<Client> | null = null;
 

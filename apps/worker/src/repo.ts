@@ -3,6 +3,7 @@
  * into EVERY statement it runs (WHERE user_id = ?). Nothing outside this file writes SQL
  * against tenant tables, so cross-tenant access cannot be expressed by callers.
  */
+import { isPlaceholderName } from './mcp/identity';
 import { generateAgentToken, hashToken, newId, randomBase62, sha256Hex } from './lib/crypto';
 import { LIMITS } from './lib/limits';
 import { planSearch, quoteFtsTerm } from './lib/search';
@@ -452,6 +453,36 @@ export class TokenRepo {
 
   async get(id: string): Promise<TokenRow | null> {
     return this.db.prepare(`SELECT ${TOKEN_COLS} FROM agent_tokens WHERE id = ? AND user_id = ?`).bind(id, this.userId).first<TokenRow>();
+  }
+
+  /**
+   * Which AIs have used each credential, most recent first: distinct client names from the
+   * audit log (writes) and MCP sessions (initialize handshakes), plus the token's last client.
+   * Placeholder and legacy "unknown (token …)" names are left out.
+   */
+  async clientsByToken(perToken = 6, now = Date.now()): Promise<Map<string, { name: string; at: number }[]>> {
+    const res = await this.db
+      .prepare(
+        `SELECT token_id, client_name, MAX(t) AS at FROM (
+           SELECT token_id, client_name, created_at AS t FROM audit_logs
+             WHERE user_id = ?1 AND action IN ('upsert', 'archive') AND created_at > ?2
+           UNION ALL
+           SELECT token_id, client_name, last_seen_at AS t FROM mcp_sessions WHERE user_id = ?1 AND client_name <> ''
+           UNION ALL
+           SELECT id AS token_id, last_client AS client_name, COALESCE(last_used_at, created_at) AS t FROM agent_tokens
+             WHERE user_id = ?1 AND last_client IS NOT NULL AND last_client <> ''
+         ) GROUP BY token_id, client_name ORDER BY at DESC LIMIT 500`,
+      )
+      .bind(this.userId, now - LIMITS.auditRetentionDays * 86_400_000)
+      .all<{ token_id: string; client_name: string; at: number }>();
+    const out = new Map<string, { name: string; at: number }[]>();
+    for (const r of res.results) {
+      if (!r.client_name || isPlaceholderName(r.client_name)) continue;
+      const list = out.get(r.token_id) ?? [];
+      if (list.length < perToken && !list.some((x) => x.name === r.client_name)) list.push({ name: r.client_name, at: r.at });
+      out.set(r.token_id, list);
+    }
+    return out;
   }
 
   async countActive(): Promise<number> {

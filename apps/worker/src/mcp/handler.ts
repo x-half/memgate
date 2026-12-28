@@ -8,7 +8,10 @@ import type { AuthProps, Env } from '../env';
 import { LIMITS } from '../lib/limits';
 import { dailyWriteQuota, minuteLimit, minuteLimitOf } from '../lib/ratelimit';
 import { McpSessionRepo, MemoryRepo, oauthRowLive, TokenRepo, type TokenRow } from '../repo';
-import { callTool, isToolName, SERVER_INSTRUCTIONS, TOOLS, WRITE_TOOLS } from './tools';
+import { cleanClientName, missingIdentityMessage, parseAgent, realClientName, resolveIdentity } from './identity';
+import { callTool, isToolName, serverInstructions, TOOLS, WRITE_TOOLS } from './tools';
+
+export { cleanClientName };
 
 export const SERVER_INFO = { name: 'memgate', title: 'MemGate', version: '0.1.0' } as const;
 export const LEGACY_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'] as const;
@@ -58,13 +61,6 @@ const rpcError = (id: Id, code: number, message: string, data?: unknown) => ({
 });
 const rpcResult = (id: Id, result: unknown) => ({ jsonrpc: '2.0', id, result });
 
-/** Sanitise self-reported client names before they are stored and shown. */
-export function cleanClientName(v: unknown): string | null {
-  if (typeof v !== 'string') return null;
-  // eslint-disable-next-line no-control-regex
-  const s = v.replace(/[\u0000-\u001F\u007F<>]/g, '').trim();
-  return s ? [...s].slice(0, 64).join('') : null;
-}
 
 function decodeHeaderValue(v: string | null): string | null {
   if (v === null) return null;
@@ -254,7 +250,8 @@ async function handleLegacy(req: JsonRpcRequest, request: Request, mc: McpContex
     if (!requested) return { body: rpcError(id, ERR.invalidParams, 'Invalid params: protocolVersion is required') };
     const negotiated = (LEGACY_VERSIONS as readonly string[]).includes(requested) ? requested : LEGACY_VERSIONS[0];
     const clientInfo = isRecord(params.clientInfo) ? params.clientInfo : {};
-    const clientName = cleanClientName(clientInfo.name) ?? fallbackClient(mc);
+    // Only a real name is kept: an empty name marks a session that cannot attribute writes.
+    const clientName = realClientName(clientInfo.name);
     const clientVersion = cleanClientName(clientInfo.version);
     const rl = await minuteLimit(env, 'init', auth.tokenId);
     if (!rl.ok) {
@@ -267,7 +264,7 @@ async function handleLegacy(req: JsonRpcRequest, request: Request, mc: McpContex
     const sessionId = await new McpSessionRepo(env.DB).create({
       tokenId: auth.tokenId,
       userId: auth.userId,
-      clientName,
+      clientName: clientName ?? '',
       clientVersion,
       protocolVersion: negotiated,
     });
@@ -277,7 +274,7 @@ async function handleLegacy(req: JsonRpcRequest, request: Request, mc: McpContex
         protocolVersion: negotiated,
         capabilities: { tools: { listChanged: false } },
         serverInfo: SERVER_INFO,
-        instructions: SERVER_INSTRUCTIONS,
+        instructions: serverInstructions(env.PUBLIC_URL),
       }),
       headers: { 'Mcp-Session-Id': sessionId },
     };
@@ -290,29 +287,32 @@ async function handleLegacy(req: JsonRpcRequest, request: Request, mc: McpContex
 
   // An unknown or expired Mcp-Session-Id is deliberately served (not 404): sessions only carry
   // the client's name, and failing the call would make clients re-initialize for nothing.
-  let clientName: string | null = null;
+  let sessionClient: string | null = null;
   const sid = request.headers.get('Mcp-Session-Id');
   if (sid) {
     const sessions = new McpSessionRepo(env.DB);
     const s = await sessions.get(sid, auth.tokenId, auth.userId);
     if (s) {
-      clientName = s.client_name;
+      sessionClient = realClientName(s.client_name);
       mc.ctx.waitUntil(sessions.touch(s.id, s.last_seen_at).catch((e) => console.error('session touch failed', e)));
     }
   }
-  touchToken(mc, clientName);
-  clientName ??= fallbackClient(mc);
-  return dispatch(req, clientName, mc, 'legacy');
+  return dispatch(req, { sessionClient }, mc, 'legacy');
 }
 
-/**
- * Name recorded when a request does not identify its client (no session, no modern clientInfo).
- * OAuth rows are per client, so their name is exact. A bearer token may be shared by several
- * clients, so we do not borrow whichever client used it last.
- */
-function fallbackClient(mc: McpContext): string {
-  if (mc.token.kind === 'oauth') return mc.token.name;
-  return `unknown (token ${mc.token.name})`.slice(0, 64);
+interface CallerInfo {
+  /** clientInfo.name from the initialize handshake of this request's Mcp-Session-Id. */
+  sessionClient?: string | null;
+}
+
+/** clientInfo.name or agent carried in params._meta of a single request (either era). */
+function metaIdentity(req: JsonRpcRequest): { metaClient: string | null; metaAgent: string | null } {
+  const meta = isRecord(req.params?._meta) ? (req.params!._meta as Record<string, unknown>) : null;
+  if (!meta) return { metaClient: null, metaAgent: null };
+  const ci = isRecord(meta[META_CLIENT]) ? meta[META_CLIENT] : isRecord(meta.clientInfo) ? meta.clientInfo : null;
+  const metaClient = ci ? realClientName((ci as Record<string, unknown>).name) : null;
+  const a = parseAgent(meta.agent);
+  return { metaClient, metaAgent: a.ok ? a.agent : null };
 }
 
 function touchToken(mc: McpContext, clientName: string | null) {
@@ -352,11 +352,7 @@ async function handleModern(req: JsonRpcRequest, version: string, meta: Record<s
       return { body: rpcError(id, ERR.headerMismatch, 'Header mismatch: Mcp-Name header is missing or does not match params.name'), status: 400 };
     }
   }
-  const clientInfo = isRecord(meta[META_CLIENT]) ? (meta[META_CLIENT] as Record<string, unknown>) : {};
-  const clientName = cleanClientName(clientInfo.name) ?? fallbackClient(mc);
-  touchToken(mc, cleanClientName(clientInfo.name));
-
-  const out = await dispatch(req, clientName, mc, 'modern');
+  const out = await dispatch(req, {}, mc, 'modern');
   // Modern results identify the server and declare completion.
   if (out.body && isRecord(out.body.result)) {
     const result = out.body.result as Record<string, unknown>;
@@ -370,9 +366,18 @@ async function handleModern(req: JsonRpcRequest, version: string, meta: Record<s
 // ---------------------------------------------------------------------------
 // Methods shared by both eras
 
-async function dispatch(req: JsonRpcRequest, clientName: string, mc: McpContext, era: 'legacy' | 'modern'): Promise<Outcome> {
+async function dispatch(req: JsonRpcRequest, caller: CallerInfo, mc: McpContext, era: 'legacy' | 'modern'): Promise<Outcome> {
   const id = req.id!;
   const { env, auth } = mc;
+  const { metaClient, metaAgent } = metaIdentity(req);
+  const base = {
+    sessionClient: caller.sessionClient ?? null,
+    metaClient,
+    // OAuth credentials are one row per approved client, so the row's name identifies it.
+    oauthClient: mc.token.kind === 'oauth' ? mc.token.name : null,
+    metaAgent,
+  };
+  if (req.method !== 'tools/call') touchToken(mc, resolveIdentity(base));
   switch (req.method) {
     case 'ping':
       return { body: rpcResult(id, {}) };
@@ -383,7 +388,7 @@ async function dispatch(req: JsonRpcRequest, clientName: string, mc: McpContext,
         body: rpcResult(id, {
           supportedVersions: ALL_VERSIONS,
           capabilities: { tools: { listChanged: false } },
-          instructions: SERVER_INSTRUCTIONS,
+          instructions: serverInstructions(env.PUBLIC_URL),
         }),
       };
 
@@ -395,10 +400,20 @@ async function dispatch(req: JsonRpcRequest, clientName: string, mc: McpContext,
       if (typeof name !== 'string' || !isToolName(name)) {
         return { body: rpcError(id, ERR.invalidParams, `Unknown tool: ${typeof name === 'string' ? name : '(missing name)'}`) };
       }
-      const args = req.params?.arguments ?? {};
-      if (!isRecord(args)) return { body: rpcError(id, ERR.invalidParams, 'Invalid params: arguments must be an object') };
+      const rawArgs = req.params?.arguments ?? {};
+      if (!isRecord(rawArgs)) return { body: rpcError(id, ERR.invalidParams, 'Invalid params: arguments must be an object') };
+      // `agent` is accepted by every tool and handled here; the tools themselves never see it.
+      const { agent: rawAgent, ...args } = rawArgs;
+      const agent = parseAgent(rawAgent);
+      if (!agent.ok) return { body: rpcResult(id, { content: [{ type: 'text', text: `Invalid arguments: ${agent.message}` }], isError: true }) };
+      const identity = resolveIdentity({ ...base, argAgent: agent.agent });
+      touchToken(mc, identity);
 
       const isWrite = WRITE_TOOLS.has(name);
+      if (isWrite && !identity) {
+        // Checked before the rate limits so a refused write costs no quota.
+        return { body: rpcResult(id, { content: [{ type: 'text', text: missingIdentityMessage(agent.placeholder) }], isError: true, structuredContent: { error: 'agent_required' } }) };
+      }
       const limited = (message: string, retryAfter: number): Outcome => ({
         body: rpcError(id, ERR.rateLimited, `${message} Retry in ${retryAfter}s.`, { retryAfter }),
         status: 429,
@@ -416,7 +431,8 @@ async function dispatch(req: JsonRpcRequest, clientName: string, mc: McpContext,
         if (!day.ok) return limited(`Daily limit reached: at most ${LIMITS.userWritesPerDay} write calls per day per account.`, day.retryAfter);
       }
       const repo = new MemoryRepo(env.DB, auth.userId);
-      const result = await callTool(name, args, repo, { tokenId: auth.tokenId, clientName });
+      // Reads never record the actor; writes always have a real identity at this point.
+      const result = await callTool(name, args, repo, { tokenId: auth.tokenId, clientName: identity ?? 'unidentified' });
       return { body: rpcResult(id, result) };
     }
 
