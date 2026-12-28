@@ -28,7 +28,11 @@ describe('package contents (review M6)', () => {
   it('ships dist, README.md and LICENSE', () => {
     const root = join(dirname(fileURLToPath(import.meta.url)), '..');
     const out = execFileSync('npm', ['pack', '--dry-run', '--json', '--ignore-scripts'], { cwd: root, encoding: 'utf8' });
-    const files = (JSON.parse(out) as { files: { path: string }[] }[])[0]!.files.map((f) => f.path);
+    // npm ≤ 11 prints an array of packs; newer npm may print a single object or one keyed by name.
+    type Pack = { files: { path: string }[] };
+    const parsed = JSON.parse(out) as Pack[] | Pack | Record<string, Pack>;
+    const pack: Pack = Array.isArray(parsed) ? parsed[0]! : 'files' in parsed ? (parsed as Pack) : Object.values(parsed as Record<string, Pack>)[0]!;
+    const files = pack.files.map((f) => f.path);
     expect(files).toEqual(expect.arrayContaining(['README.md', 'LICENSE', 'package.json', 'dist/index.js', 'dist/bridge.js', 'dist/config.js', 'dist/login.js', 'dist/setup.js', 'dist/credentials.js', 'dist/commands.js']));
     expect(files.some((f) => f.startsWith('src/') || f.startsWith('test/'))).toBe(false);
   });
