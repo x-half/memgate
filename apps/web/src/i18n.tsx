@@ -5,70 +5,76 @@ export type Lang = 'zh' | 'en';
 const zh = {
   nav: { how: '工作原理', features: '特性', connect: '接入', privacy: '隐私', console: '控制台', signIn: '登录', openConsole: '打开控制台', github: 'GitHub' },
   hero: {
-    eyebrow: '开源 · 运行在 Cloudflare 上',
-    title1: '一份记忆，',
-    title2: '所有 AI 共享。',
-    sub: 'MemGate 是开源的 AI 记忆网关。Claude、ChatGPT、Cursor、Codex 等通过 MCP 共享同一份长期记忆，你可以在只读控制台中随时查看、搜索与导出。',
+    eyebrow: '开源 · 基于 Cloudflare',
+    title1: '一份记忆',
+    title2: '所有 AI 共享',
+    sub: '让 Claude、ChatGPT、Cursor、Codex 通过 MCP 读写同一份长期记忆。|开源免费，记忆随时可查、可搜、可导出。',
     cta: '免费开始',
-    secondary: '在 GitHub 查看源码',
+    secondary: '查看源码',
+    selfHost: '自行部署',
     note: '免费托管 · MIT 开源 · 可自行部署',
   },
   how: {
     eyebrow: '工作原理',
-    title: '每个 AI\u00a0|都连到同一个网关。',
-    sub: '网页端的 AI 通过 OAuth 2.1 授权，本地 Agent 使用 Bearer 令牌或 stdio CLI。所有写入都经过校验、脱敏拦截与审计。',
+    title: '所有 AI，|接入同一个网关',
+    sub: '网页端 AI 用 OAuth 一键授权，本地工具用令牌或命令行接入。每次写入都会校验、拦截敏感信息并留下记录。',
     clients: 'AI 客户端',
     gateway: 'MemGate 网关',
-    gatewayDetail: 'MCP · OAuth 2.1 · 审计',
+    gatewayDetail: '授权 · 校验 · 审计',
+    groupWeb: '网页端 · OAuth',
+    groupLocal: '本地 · 令牌',
     store: '记忆库',
     storeDetail: 'D1 · 全文检索',
     you: '你',
     youDetail: '只读控制台',
     steps: [
-      { t: '登录并创建令牌', d: '使用 GitHub 登录。网页 AI 直接走 OAuth 授权，本地工具用一次性显示的令牌。' },
-      { t: '把 MemGate 加入你的 AI', d: '粘贴一行配置：远程 MCP 地址，或 npx memgate-cli。' },
-      { t: 'AI 自动记住与回忆', d: '对话开始时读取记忆快照，回答前先检索，只保存长期有用的事实。' },
+      { t: '用 GitHub 登录', d: '网页端 AI 直接授权即可；本地工具需创建令牌，令牌只显示一次。' },
+      { t: '把 MemGate 加到你的 AI', d: '粘贴一段配置：远程 MCP 地址，或 |npx memgate-cli|。' },
+      { t: 'AI 自动记住、自动回忆', d: '对话开始时读取记忆摘要，回答前先检索，只保存长期有用的信息。' },
     ],
   },
   features: {
     eyebrow: '特性',
-    title: '为多 AI 时代|设计的记忆层。',
+    title: '为多 AI 时代|设计的记忆层',
     items: [
       { t: '多端共享记忆', d: '在 Cursor 里定下的项目约定，到了 ChatGPT 里依然记得。一处写入，处处可用。' },
       { t: '只有 AI 能写', d: '控制台不提供新建或编辑入口。写入只走 MCP，每一条都能追溯到具体的令牌与客户端。' },
-      { t: '严格账号隔离', d: '所有查询在数据层强制绑定用户；令牌只存 SHA-256 哈希，可随时吊销。' },
-      { t: '中文全文检索', d: '基于 FTS5 trigram 分词，中英文混合检索，短词与自然语言问题都能命中。' },
-      { t: '敏感信息拦截', d: '密钥、令牌、私钥、银行卡号、身份证号在入库前被拒绝，并提示 AI 先脱敏。' },
+      { t: '严格账号隔离', d: '每次查询都在数据层绑定你的账号；令牌只保存哈希值，可随时撤销。' },
+      { t: '中文全文检索', d: '为中文优化的全文检索。中英混排、两三个字的短词、整句提问，都能找到。' },
+      { t: '敏感信息拦截', d: '密钥、密码、私钥、银行卡号、身份证号会在写入前被拒绝，并提醒 AI 先脱敏。' },
       { t: '开源，可自部署', d: 'MIT 许可。一个 Cloudflare Worker 加 D1 与 KV，几分钟部署到你自己的账号。' },
     ],
   },
   connect: {
     eyebrow: '接入',
-    title: '一行配置，|连接你常用的 AI。',
-    sub: '网页端 AI 使用 OAuth，无需复制令牌；本地工具在控制台创建令牌后粘贴即可。',
+    title: '一段配置，|连接你常用的 AI',
+    sub: '网页端 AI 走 OAuth 授权，不用复制令牌；本地工具在控制台创建令牌后粘贴即可。',
     oauthHint: '在连接器设置中添加自定义 MCP 服务器，填入以下地址，然后按提示登录并授权。',
     tokenHint: '在控制台「访问令牌」中创建令牌，替换下方的 mg_sk_… 占位符。',
     cliHint: '适用于任何支持 stdio MCP 的本地客户端（Claude Desktop、Windsurf、Zed 等）。',
     filledHint: '配置中已填入你的新令牌，复制后粘贴到对应客户端即可。',
+    path: '路径：',
   },
   privacy: {
     eyebrow: '隐私与安全',
-    title: '坦诚说明：|你的记忆如何被保存。',
+    title: '坦诚说明：|你的记忆如何保存',
     items: [
       { t: '明文存储', d: '记忆以明文存放在 Cloudflare D1 中，以便全文检索。这意味着平台运营者在技术上可以读取它们。' },
       { t: '不要存放秘密', d: '服务端会拦截常见的密钥、密码与证件号，但请不要让 AI 保存任何敏感信息。' },
-      { t: '你始终拥有数据', d: '随时导出 JSON 或 Markdown，删除单条记忆，或注销账号清空全部数据。' },
-      { t: '想完全掌控？自部署', d: 'MemGate 完全开源。部署到你自己的 Cloudflare 账号，数据只属于你。' },
+      { t: '你始终拥有数据', d: '随时导出 JSON 或 Markdown，删除单条记忆，或注销账号清空全部数据。删除立即生效，数据库的时间点备份会在 30 天内自然过期。' },
+      { t: '想完全掌控？自己部署', d: 'MemGate 完全开源。部署到你自己的 Cloudflare 账号，数据只属于你。' },
     ],
     honest: '「只有 AI 能写」是产品层面的约束：控制台不提供编辑入口，所有写入均可追溯到令牌；持有令牌的人仍可直接调用 API，客户端名称也由客户端自报。',
   },
   footer: { license: 'MIT 开源许可', made: '为每一个同时使用多个 AI 的人而做。', selfHost: '自部署指南' },
+  meta: { title: 'MemGate · 一份记忆，所有 AI 共享' },
   login: {
     title: '登录 MemGate',
     sub: '使用 GitHub 账号登录。我们只读取你的公开资料与主邮箱，用于识别你的账号。',
     github: '使用 GitHub 继续',
     dev: '开发者登录（仅本地）',
-    notConfigured: '此部署尚未配置 GitHub 登录。',
+    notConfigured: '此站点暂未开放登录。你可以部署自己的 MemGate 实例。',
+    guide: '查看部署指南',
     errors: {
       github_not_configured: '此部署尚未配置 GitHub 登录，请联系管理员。',
       github_denied: '你取消了 GitHub 授权。',
@@ -77,7 +83,7 @@ const zh = {
       rate_limited: '登录尝试过于频繁，请稍后再试。',
     } as Record<string, string>,
     continueTo: '登录后将继续授权 AI 应用',
-    terms: '登录即表示你了解：记忆以明文存储，平台运营者在技术上可以读取。',
+    terms: '登录即表示你已了解：记忆以明文存储，服务运营者在技术上可以读取。',
     back: '返回首页',
   },
   app: {
@@ -86,7 +92,7 @@ const zh = {
     audit: '审计日志',
     signOut: '退出登录',
     deleteAccount: '注销账号',
-    readOnly: '控制台为只读：记忆只能由 AI 通过 MCP 写入。',
+    readOnly: '控制台只读。记忆只能由 AI 通过 MCP 写入，你可以查看、导出或删除。',
   },
   dash: {
     title: '我的记忆',
@@ -103,6 +109,7 @@ const zh = {
     empty: '还没有记忆',
     emptySub: '把 MemGate 连接到你的 AI，它们保存的长期记忆会出现在这里。',
     emptyCta: '连接 AI',
+    emptyHint: '推荐先连接你最常用的那个 AI。',
     noResults: '没有找到匹配的记忆',
     noResultsSub: '试试更短的关键词，或换一个主题。',
     delete: '删除',
@@ -114,13 +121,13 @@ const zh = {
     more: '展开',
     less: '收起',
     loadMore: '加载更多',
-    archivedReason: '归档原因',
+    archivedReason: '归档原因：',
     created: '创建于',
     updated: '更新于',
   },
   tokens: {
     title: '访问令牌',
-    sub: '为每个 AI 客户端创建独立的令牌，便于追溯与随时吊销。',
+    sub: '为每个 AI 客户端单独创建令牌，方便追溯，也能随时撤销。',
     create: '新建令牌',
     webTitle: '网页端 AI（Claude.ai、ChatGPT）',
     webSub: '无需令牌。在连接器中添加以下地址，按提示登录并授权，授权记录会出现在下方列表。',
@@ -130,29 +137,35 @@ const zh = {
     lastUsed: '最近使用',
     created: '创建于',
     never: '从未使用',
-    revoke: '吊销',
-    revoked: '已吊销',
-    bearer: '令牌',
-    oauth: 'OAuth',
+    revoke: '撤销',
+    revoked: '已撤销',
+    bearer: '本地令牌',
+    oauth: '网页授权',
     empty: '还没有令牌。创建一个，把 MemGate 加入你的第一个 AI。',
-    revokeTitle: '吊销此令牌？',
+    revokeTitle: '撤销这个令牌？',
     revokeBody: '使用它的 AI 将立即无法访问你的记忆。已保存的记忆不受影响。',
-    confirmRevoke: '吊销',
+    revokeOAuthTitle: '撤销这个授权？',
+    confirmRevoke: '撤销',
     createTitle: '新建访问令牌',
     createSub: '给令牌起一个容易辨认的名字，例如「MacBook · Cursor」。',
     namePlaceholder: 'MacBook · Cursor',
     createBtn: '创建令牌',
     createdTitle: '令牌已创建',
-    once: '这是唯一一次显示完整令牌。请立即复制并保存到你的 AI 客户端配置中。',
+    once: '关闭此窗口后将无法再次查看完整令牌，请立即复制保存。',
     copy: '复制',
     copied: '已复制',
-    done: '完成',
+    done: '我已保存令牌',
+    notCopied: '还没有复制令牌，关闭后将无法再次查看。仍要关闭？',
+    backToCopy: '返回复制',
+    closeAnyway: '仍然关闭',
     configTitle: '配置示例',
-    lastClient: '最近客户端',
+    lastClient: '最近客户端：',
   },
   audit: {
     title: '审计日志',
-    sub: '只增不改的记录：每一次写入、归档与删除，来自哪个 AI、何时发生。',
+    sub: '每一次写入、归档和删除都记录在这里，且不可修改：哪个 AI 做的、何时发生，一目了然。',
+    reason: '归档原因：',
+    retention: '记录保留 180 天。',
     empty: '还没有记录。',
     actions: {
       create: (c: string) => `${c} 新建了记忆`,
@@ -160,7 +173,7 @@ const zh = {
       archive: (c: string) => `${c} 归档了记忆`,
       delete_by_user: () => '你在控制台删除了记忆',
       token_create: () => '你创建了访问令牌',
-      token_revoke: () => '你吊销了访问令牌',
+      token_revoke: () => '你撤销了访问令牌',
       oauth_grant: (c: string) => `你授权 ${c} 访问记忆`,
       oauth_ended: (c: string) => `${c} 的授权已失效`,
     } as Record<string, (c: string) => string>,
@@ -170,11 +183,11 @@ const zh = {
   },
   account: {
     title: '注销账号',
-    body: '这将永久删除你的账号、全部记忆、令牌、OAuth 授权与审计日志，无法恢复。建议先导出数据。',
+    body: '这将永久删除你的账号、全部记忆、令牌、网页授权与审计日志，无法恢复，建议先导出数据。数据库的时间点备份会在 30 天内自然过期。',
     confirm: (l: string) => `输入 ${l} 以确认`,
     button: '永久注销',
   },
-  common: { loading: '加载中…', error: '出错了，请重试。', close: '关闭', retry: '重试' },
+  common: { loading: '加载中…', error: '出错了，请重试。', close: '关闭', retry: '重试', lang: '语言', more: '更多' },
   notFound: { title: '页面不存在', back: '返回首页' },
 };
 
@@ -183,70 +196,76 @@ type Dict = typeof zh;
 const en: Dict = {
   nav: { how: 'How it works', features: 'Features', connect: 'Connect', privacy: 'Privacy', console: 'Console', signIn: 'Sign in', openConsole: 'Open console', github: 'GitHub' },
   hero: {
-    eyebrow: 'Open source · Runs on Cloudflare',
-    title1: 'One memory.',
-    title2: 'Every AI you use.',
-    sub: 'MemGate is an open-source memory gateway for AI. Claude, ChatGPT, Cursor, Claude Code and Codex read and write the same long-term memory over MCP — and you can view, search and export it in a read-only console.',
+    eyebrow: 'Open source · Built on Cloudflare',
+    title1: 'One memory',
+    title2: 'Every AI you use',
+    sub: 'Claude, ChatGPT, Cursor and Codex share one long-term memory over MCP.|Open source, free, and always yours to view, search and export.',
     cta: 'Get started free',
-    secondary: 'View source on GitHub',
+    secondary: 'View source',
+    selfHost: 'Self-host',
     note: 'Free hosted service · MIT licensed · Self-hostable',
   },
   how: {
     eyebrow: 'How it works',
-    title: 'Every AI connects to one gateway.',
-    sub: 'Web AIs authorize with OAuth 2.1; local agents use a bearer token or the stdio CLI. Every write is validated, screened for secrets and audited.',
+    title: 'Every AI connects|to one gateway',
+    sub: 'Web AIs authorize with one click over OAuth; local tools connect with a token or the CLI. Every write is checked, screened for secrets and recorded.',
     clients: 'AI clients',
     gateway: 'MemGate gateway',
-    gatewayDetail: 'MCP · OAuth 2.1 · Audit',
+    gatewayDetail: 'Authorize · Check · Audit',
+    groupWeb: 'Web · OAuth',
+    groupLocal: 'Local · Token',
     store: 'Memory store',
     storeDetail: 'D1 · Full-text search',
     you: 'You',
     youDetail: 'Read-only console',
     steps: [
-      { t: 'Sign in and create a token', d: 'Sign in with GitHub. Web AIs authorize via OAuth; local tools use a token shown once.' },
-      { t: 'Add MemGate to your AI', d: 'Paste one line of config: the remote MCP URL, or npx memgate-cli.' },
-      { t: 'Your AIs remember and recall', d: 'They read a brief at the start, search before answering, and save only durable facts.' },
+      { t: 'Sign in with GitHub', d: 'Web AIs just authorize; local tools need a token, which is shown only once.' },
+      { t: 'Add MemGate to your AI', d: 'Paste a snippet of config: the remote MCP URL, or |npx memgate-cli|.' },
+      { t: 'Your AIs remember and recall', d: 'They read a brief at the start, search before answering, and save only what stays useful.' },
     ],
   },
   features: {
     eyebrow: 'Features',
-    title: 'A memory layer for a multi-AI life.',
+    title: 'A memory layer|for a multi-AI life',
     items: [
       { t: 'Shared across agents', d: 'Project conventions agreed in Cursor are still known in ChatGPT. Write once, recall everywhere.' },
       { t: 'Only AIs write', d: 'The console has no create or edit buttons. Writes go through MCP only, each traceable to a token and client.' },
-      { t: 'Strict isolation', d: 'Every query is bound to your account in the data layer. Tokens are stored as SHA-256 hashes and revocable.' },
-      { t: 'Chinese-ready search', d: 'FTS5 trigram indexing handles Chinese, English and mixed queries — short words and full questions alike.' },
+      { t: 'Strict isolation', d: 'Every query is bound to your account in the data layer. Tokens are stored only as hashes and can be revoked anytime.' },
+      { t: 'Chinese-ready search', d: 'Full-text search tuned for Chinese: mixed Chinese and English, two-character words and whole questions all match.' },
       { t: 'Secrets are blocked', d: 'API keys, tokens, private keys, card and ID numbers are rejected before storage, asking the AI to redact.' },
       { t: 'Open source, self-host', d: 'MIT licensed. One Cloudflare Worker with D1 and KV, deployed to your own account in minutes.' },
     ],
   },
   connect: {
     eyebrow: 'Connect',
-    title: 'One line of config for the AIs you use.',
+    title: 'One snippet connects|the AIs you use',
     sub: 'Web AIs use OAuth — no token to copy. For local tools, create a token in the console and paste it in.',
     oauthHint: 'Add a custom MCP server in the connector settings with this URL, then sign in and approve.',
     tokenHint: 'Create a token under Tokens in the console and replace the mg_sk_… placeholder.',
     cliHint: 'Works with any local client that supports stdio MCP (Claude Desktop, Windsurf, Zed, …).',
     filledHint: 'Your new token is already filled in. Copy the snippet into the matching client.',
+    path: 'Path:',
   },
   privacy: {
     eyebrow: 'Privacy & security',
-    title: 'An honest account of how your memory is stored.',
+    title: 'An honest account of|how your memory is stored',
     items: [
       { t: 'Stored in plaintext', d: 'Memories are kept in plaintext in Cloudflare D1 so they can be searched. The operator of this service can technically read them.' },
       { t: 'Keep secrets out', d: 'Common keys, passwords and ID numbers are rejected server-side, but never ask an AI to store anything sensitive.' },
-      { t: 'Your data, always', d: 'Export JSON or Markdown at any time, delete individual memories, or delete your account to wipe everything.' },
+      { t: 'Your data, always', d: 'Export JSON or Markdown at any time, delete individual memories, or delete your account to wipe everything. Deletion is immediate; database point-in-time backups age out within 30 days.' },
       { t: 'Want full control? Self-host', d: 'MemGate is fully open source. Deploy it to your own Cloudflare account and the data is yours alone.' },
     ],
-    honest: '“Only AIs write” is a product guarantee: the console offers no editing, and every write is traceable to a token. Anyone holding a token can still call the API directly, and client names are self-reported.',
+    honest: '“Only AIs write” is a product-level constraint: the console offers no editing, and every write is traceable to a token. Anyone holding a token can still call the API directly, and client names are self-reported.',
   },
   footer: { license: 'MIT licensed', made: 'Made for everyone who works with more than one AI.', selfHost: 'Self-hosting guide' },
+  meta: { title: 'MemGate · One memory for every AI' },
   login: {
     title: 'Sign in to MemGate',
     sub: 'Sign in with GitHub. We read only your public profile and primary email to identify your account.',
     github: 'Continue with GitHub',
     dev: 'Developer sign-in (local only)',
-    notConfigured: 'GitHub sign-in is not configured on this deployment.',
+    notConfigured: 'Sign-in is not open on this site yet. You can deploy your own MemGate instance.',
+    guide: 'Read the deployment guide',
     errors: {
       github_not_configured: 'GitHub sign-in is not configured on this deployment yet.',
       github_denied: 'GitHub authorization was cancelled.',
@@ -281,6 +300,7 @@ const en: Dict = {
     empty: 'No memories yet',
     emptySub: 'Connect MemGate to your AIs and the long-term memories they save will appear here.',
     emptyCta: 'Connect an AI',
+    emptyHint: 'Start with the AI you use most.',
     noResults: 'No matching memories',
     noResultsSub: 'Try shorter keywords or another topic.',
     delete: 'Delete',
@@ -292,13 +312,13 @@ const en: Dict = {
     more: 'Show more',
     less: 'Show less',
     loadMore: 'Load more',
-    archivedReason: 'Archived because',
+    archivedReason: 'Archived because: ',
     created: 'Created',
     updated: 'Updated',
   },
   tokens: {
     title: 'Tokens',
-    sub: 'Create a separate token for each AI client so every write is traceable and revocable.',
+    sub: 'Create a separate token for each AI client, so every write is traceable and any one can be revoked.',
     create: 'New token',
     webTitle: 'Web AIs (Claude.ai, ChatGPT)',
     webSub: 'No token needed. Add this URL as a connector, sign in and approve; the authorization appears in the list below.',
@@ -310,27 +330,33 @@ const en: Dict = {
     never: 'Never used',
     revoke: 'Revoke',
     revoked: 'Revoked',
-    bearer: 'Token',
-    oauth: 'OAuth',
+    bearer: 'Local token',
+    oauth: 'Web OAuth',
     empty: 'No tokens yet. Create one to add MemGate to your first AI.',
     revokeTitle: 'Revoke this token?',
     revokeBody: 'AIs using it lose access to your memory immediately. Saved memories are not affected.',
+    revokeOAuthTitle: 'Revoke this authorization?',
     confirmRevoke: 'Revoke',
     createTitle: 'New access token',
     createSub: 'Give it a recognizable name, such as “MacBook · Cursor”.',
     namePlaceholder: 'MacBook · Cursor',
     createBtn: 'Create token',
     createdTitle: 'Token created',
-    once: 'This is the only time the full token is shown. Copy it into your AI client configuration now.',
+    once: "You won't be able to see this token again after closing. Copy it now.",
     copy: 'Copy',
     copied: 'Copied',
-    done: 'Done',
+    done: "I've saved it",
+    notCopied: "You haven't copied the token yet, and it can't be shown again after closing. Close anyway?",
+    backToCopy: 'Back to copy',
+    closeAnyway: 'Close anyway',
     configTitle: 'Configuration',
-    lastClient: 'Last client',
+    lastClient: 'Last client: ',
   },
   audit: {
     title: 'Audit log',
-    sub: 'An append-only record of every write, archive and deletion — which AI, and when.',
+    sub: 'Every write, archive and deletion is recorded here and cannot be changed: which AI did it, and when.',
+    reason: 'Archived because: ',
+    retention: 'Entries are kept for 180 days.',
     empty: 'Nothing recorded yet.',
     actions: {
       create: (c: string) => `${c} created a memory`,
@@ -348,11 +374,11 @@ const en: Dict = {
   },
   account: {
     title: 'Delete account',
-    body: 'This permanently deletes your account, all memories, tokens, OAuth authorizations and audit history. It cannot be undone. Consider exporting first.',
+    body: 'This permanently deletes your account, all memories, tokens, web authorizations and audit history. It cannot be undone; consider exporting first. Database point-in-time backups age out within 30 days.',
     confirm: (l: string) => `Type ${l} to confirm`,
     button: 'Delete permanently',
   },
-  common: { loading: 'Loading…', error: 'Something went wrong. Please try again.', close: 'Close', retry: 'Retry' },
+  common: { loading: 'Loading…', error: 'Something went wrong. Please try again.', close: 'Close', retry: 'Retry', lang: 'Language', more: 'More' },
   notFound: { title: 'Page not found', back: 'Back to home' },
 };
 
@@ -392,6 +418,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
   }, []);
   useEffect(() => {
     document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
+    document.title = dicts[lang].meta.title;
   }, [lang]);
   const value = useMemo(() => ({ lang, t: dicts[lang], setLang }), [lang, setLang]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
@@ -408,15 +435,32 @@ export function relativeTime(ms: number, lang: Lang): string {
   const abs = Math.abs(diff);
   const rtf = new Intl.RelativeTimeFormat(lang === 'zh' ? 'zh-CN' : 'en', { numeric: 'auto' });
   if (abs < 60_000) return lang === 'zh' ? '刚刚' : 'just now';
+  const n = (unit: number) => Math.round(abs / unit);
+  if (lang === 'zh') {
+    // Own format so numbers are spaced from CJK ("3 分钟前"), matching the rest of the UI.
+    const sfx = diff < 0 ? '前' : '后';
+    if (abs < 3_600_000) return `${n(60_000)} 分钟${sfx}`;
+    if (abs < 86_400_000) return `${n(3_600_000)} 小时${sfx}`;
+    const d = n(86_400_000);
+    if (d === 1) return diff < 0 ? '昨天' : '明天';
+    if (abs < 7 * 86_400_000) return `${d} 天${sfx}`;
+    return formatDate(ms, lang);
+  }
   if (abs < 3_600_000) return rtf.format(Math.round(diff / 60_000), 'minute');
   if (abs < 86_400_000) return rtf.format(Math.round(diff / 3_600_000), 'hour');
   if (abs < 7 * 86_400_000) return rtf.format(Math.round(diff / 86_400_000), 'day');
   return formatDate(ms, lang);
 }
 
-export function formatDate(ms: number, lang: Lang, withTime = false): string {
+/** Quote a user-provided title: 「…」 in Chinese, “…” in English. */
+export function quote(text: string, lang: Lang): string {
+  return lang === 'zh' ? `「${text}」` : `“${text}”`;
+}
+
+export function formatDate(ms: number, lang: Lang, withTime = false, omitCurrentYear = false): string {
+  const sameYear = new Date(ms).getFullYear() === new Date().getFullYear();
   return new Intl.DateTimeFormat(lang === 'zh' ? 'zh-CN' : 'en', {
-    year: 'numeric',
+    year: omitCurrentYear && sameYear ? undefined : 'numeric',
     month: lang === 'zh' ? 'long' : 'short',
     day: 'numeric',
     ...(withTime ? { hour: '2-digit', minute: '2-digit' } : {}),

@@ -13,11 +13,11 @@ const T = {
   zh: {
     title: (n: string) => `授权 ${n} 访问 MemGate`,
     heading: (n: string) => `允许 <span class="hl">${n}</span> 使用你的记忆？`,
-    sub: '该 AI 应用请求连接你的 MemGate 记忆库，用于在对话中读取和保存长期记忆。',
+    sub: '该应用请求连接你的 MemGate 记忆库，以便在对话中读取和保存长期记忆。',
     signedIn: '当前账号',
     can: '它将可以',
     cannot: '它不能',
-    canItems: ['读取记忆快照、搜索并阅读你的记忆', '保存新的记忆或更新已有记忆（写入会记录在审计日志中）', '归档过时的记忆'],
+    canItems: ['读取记忆摘要，搜索和查看你的记忆', '保存新的记忆或更新已有记忆（写入会记录在审计日志中）', '归档过时的记忆'],
     cannotItems: ['查看或创建访问令牌', '删除记忆或注销你的账号'],
     redirect: '授权完成后将返回',
     unverified: '此应用的名称由其自行注册声明，MemGate 无法验证。请确认你正在从该应用发起连接。',
@@ -26,7 +26,7 @@ const T = {
     allow: '允许访问',
     deny: '拒绝',
     revoke: '你可以随时在「访问令牌」页面撤销此授权。',
-    switchLang: 'English',
+    lang: '语言',
     errorTitle: '无法完成授权',
     errorBack: '返回控制台',
   },
@@ -46,7 +46,7 @@ const T = {
     allow: 'Allow access',
     deny: 'Deny',
     revoke: 'You can revoke this access at any time on the Tokens page.',
-    switchLang: '中文',
+    lang: 'Language',
     errorTitle: 'Authorization could not be completed',
     errorBack: 'Back to console',
   },
@@ -64,10 +64,13 @@ html{-webkit-text-size-adjust:100%}
 body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Inter","PingFang SC","Hiragino Sans GB","Noto Sans SC","Microsoft YaHei",sans-serif;
 background:radial-gradient(1200px 600px at 50% -200px,#fff 0%,#f5f5f7 70%);color:#1d1d1f;min-height:100vh;display:flex;flex-direction:column;
 -webkit-font-smoothing:antialiased;letter-spacing:-.01em}
-header{display:flex;align-items:center;justify-content:space-between;padding:20px 28px;max-width:1080px;width:100%;margin:0 auto}
+header{display:flex;align-items:center;justify-content:space-between;height:64px;padding:0 32px;max-width:1120px;width:100%;margin:0 auto}
 .brand{display:flex;align-items:center;gap:10px;font-weight:600;font-size:17px;color:#1d1d1f;text-decoration:none;letter-spacing:-.02em}
-.lang{font-size:13px;color:#6e6e73;text-decoration:none;padding:6px 12px;border-radius:980px;border:1px solid rgba(0,0,0,.08);background:rgba(255,255,255,.7)}
-.lang:hover{color:#1d1d1f}
+.brand svg{width:26px;height:26px}
+.seg{display:inline-flex;align-items:center;height:32px;padding:2px;border-radius:980px;background:rgba(0,0,0,.045);font-size:13px;font-weight:500}
+.seg a{display:flex;align-items:center;justify-content:center;height:28px;min-width:36px;padding:0 8px;border-radius:980px;color:#6e6e73;text-decoration:none}
+.seg a:hover{color:#1d1d1f}
+.seg a[aria-current]{background:#fff;color:#1d1d1f;box-shadow:0 1px 3px rgba(0,0,0,.1)}
 main{flex:1;display:flex;align-items:flex-start;justify-content:center;padding:24px 20px 56px}
 .card{width:100%;max-width:520px;background:rgba(255,255,255,.86);backdrop-filter:saturate(180%) blur(20px);-webkit-backdrop-filter:saturate(180%) blur(20px);
 border:1px solid rgba(0,0,0,.06);border-radius:24px;box-shadow:0 1px 2px rgba(0,0,0,.04),0 20px 50px -20px rgba(0,0,0,.12);padding:40px 36px 32px}
@@ -82,8 +85,8 @@ h1{font-size:24px;line-height:1.3;font-weight:600;text-align:center;letter-spaci
 .who{margin:24px 0 0;display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:14px;background:#f5f5f7}
 .avatar{width:32px;height:32px;border-radius:50%;background:#e8e8ed;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:600;color:#1d1d1f;overflow:hidden;flex:none}
 .avatar img{width:100%;height:100%;object-fit:cover}
-.who small{display:block;font-size:12px;color:#86868b}.who b{font-size:15px;font-weight:500}
-h2{font-size:13px;font-weight:600;color:#86868b;text-transform:uppercase;letter-spacing:.04em;margin:26px 0 10px}
+.who small{display:block;font-size:13px;color:#6e6e73}.who b{font-size:15px;font-weight:500}
+h2{font-size:13px;font-weight:600;color:#6e6e73;margin:26px 0 10px}
 ul{list-style:none;display:grid;gap:10px}
 li{display:flex;gap:10px;align-items:flex-start;font-size:15px;line-height:1.5}
 li svg{flex:none;margin-top:2px}
@@ -99,11 +102,19 @@ button:active{transform:scale(.98)}
 .primary:hover{background:#0077ED}
 .secondary{background:#fff;color:#1d1d1f;border:1px solid rgba(0,0,0,.12)}
 .secondary:hover{background:#f5f5f7}
-button:focus-visible,a:focus-visible{outline:3px solid rgba(0,113,227,.35);outline-offset:2px}
-.foot{margin-top:18px;text-align:center;font-size:12px;color:#86868b}
+button:focus-visible,a:focus-visible{outline:2px solid #0071E3;outline-offset:2px}
+.foot{margin-top:18px;text-align:center;font-size:13px;color:#6e6e73}
 .err{text-align:center}.err a{display:inline-block;margin-top:24px;color:#0071E3;text-decoration:none;font-size:15px}
-@media (max-width:480px){.card{padding:32px 22px 26px;border-radius:20px}h1{font-size:21px}header{padding:16px 18px}form{flex-direction:column-reverse}form button{flex:none;width:100%}}
+:lang(zh-CN) body,:lang(zh-CN) h1,:lang(zh-CN) button{letter-spacing:0}
+@media (max-width:480px){.card{padding:32px 22px 26px;border-radius:20px}h1{font-size:21px}header{padding:0 20px}form{flex-direction:column-reverse}form button{flex:none;width:100%}}
 `;
+
+/** Two-segment language control, same look as the console's; the other language is a link. */
+function langToggle(lang: Lang, otherHref: string, label: string) {
+  const seg = (l: Lang, text: string) =>
+    l === lang ? `<a aria-current="true" lang="${l === 'zh' ? 'zh-CN' : 'en'}">${text}</a>` : `<a href="${escapeHtml(otherHref)}" lang="${l === 'zh' ? 'zh-CN' : 'en'}">${text}</a>`;
+  return `<nav class="seg" aria-label="${label}">${seg('zh', '中')}${seg('en', 'EN')}</nav>`;
+}
 
 function shell(lang: Lang, title: string, body: string, nonce: string, langHref: string) {
   const t = T[lang];
@@ -114,10 +125,11 @@ function shell(lang: Lang, title: string, body: string, nonce: string, langHref:
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex">
 <title>${title}</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <style nonce="${nonce}">${STYLE}</style>
 </head>
 <body>
-<header><a class="brand" href="/">${LOGO_SVG}<span>MemGate</span></a><a class="lang" href="${escapeHtml(langHref)}">${t.switchLang}</a></header>
+<header><a class="brand" href="/">${LOGO_SVG}<span>MemGate</span></a>${langToggle(lang, langHref, t.lang)}</header>
 <main>${body}</main>
 </body>
 </html>`;
@@ -141,7 +153,6 @@ export function renderConsent(opts: {
     user.avatar_url && /^https:\/\/avatars\.githubusercontent\.com\//.test(user.avatar_url)
       ? `<img src="${escapeHtml(user.avatar_url)}" alt="">`
       : userInitial;
-  const origin = details.clientDomain ? t.verified(escapeHtml(details.clientDomain)) : t.unverified;
   const body = `<div class="card">
   <div class="pair"><div class="app" aria-hidden="true">${initial}</div><div class="dots" aria-hidden="true"><i></i><i></i><i></i></div><div class="mg">${LOGO_SVG}</div></div>
   <h1>${t.heading(name)}</h1>
@@ -151,7 +162,8 @@ export function renderConsent(opts: {
   <ul>${t.canItems.map((i) => `<li>${check}<span>${i}</span></li>`).join('')}</ul>
   <h2>${t.cannot}</h2>
   <ul>${t.cannotItems.map((i) => `<li>${cross}<span>${i}</span></li>`).join('')}</ul>
-  <div class="note">${t.redirect} <span class="host">${escapeHtml(details.redirectHost)}</span><br>${origin}</div>
+  <div class="note">${t.redirect} <span class="host">${escapeHtml(details.redirectHost)}</span>${details.clientDomain ? `<br>${t.verified(escapeHtml(details.clientDomain))}` : ''}</div>
+  ${details.clientDomain ? '' : `<div class="warn">${warn}<span>${t.unverified}</span></div>`}
   ${details.redirectIsLoopback ? `<div class="warn">${warn}<span>${t.loopback}</span></div>` : ''}
   <form method="post" action="/authorize">
     <input type="hidden" name="handle" value="${escapeHtml(handle)}">

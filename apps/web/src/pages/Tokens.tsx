@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Icon } from '../components/Icon';
-import { ConfirmDialog, ConnectGuide, CopyButton, Modal, Spinner, useToast } from '../components/ui';
+import { ConfirmDialog, ConnectGuide, CopyButton, Modal, Spinner, UrlRow, useToast } from '../components/ui';
 import { formatDate, relativeTime, useI18n } from '../i18n';
-import { api, cx, mcpUrl, useApp, type TokenInfo } from '../lib';
+import { api, cx, mcpUrl, navigate, useApp, useLocation, type TokenInfo } from '../lib';
 
 export function Tokens() {
   const { t, lang } = useI18n();
@@ -15,7 +15,18 @@ export function Tokens() {
   const [busy, setBusy] = useState(false);
   const [created, setCreated] = useState<{ token: string; info: TokenInfo } | null>(null);
   const [toRevoke, setToRevoke] = useState<TokenInfo | null>(null);
+  // The created token is shown once: closing is deliberate, and we check it was copied first.
+  const [copiedOnce, setCopiedOnce] = useState(false);
+  const [confirmClose, setConfirmClose] = useState(false);
   const url = mcpUrl(config);
+  const { search } = useLocation();
+  useEffect(() => {
+    // /tokens?new=1 (from the empty dashboard) opens the create dialog directly.
+    if (new URLSearchParams(search).get('new') === '1') {
+      setCreating(true);
+      navigate('/tokens', true);
+    }
+  }, [search]);
 
   const load = useCallback(async () => {
     const r = await api<{ tokens: TokenInfo[] }>('/tokens');
@@ -33,6 +44,8 @@ export function Tokens() {
     try {
       const r = await api<{ token: string; info: TokenInfo }>('/tokens', { method: 'POST', json: { name: name.trim() } });
       setCreated(r);
+      setCopiedOnce(false);
+      setConfirmClose(false);
       setName('');
       load();
     } catch (err) {
@@ -58,12 +71,21 @@ export function Tokens() {
   const closeCreate = () => {
     setCreating(false);
     setCreated(null);
+    setConfirmClose(false);
     setError('');
+  };
+  const finishCreated = () => {
+    if (!copiedOnce && !confirmClose) return setConfirmClose(true);
+    closeCreate();
+  };
+  const markCopied = () => {
+    setCopiedOnce(true);
+    setConfirmClose(false);
   };
 
   return (
     <div>
-      <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
+      <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="font-display text-[30px] font-semibold tracking-[-0.025em] sm:text-[34px]">{t.tokens.title}</h1>
           <p className="mt-1.5 max-w-[560px] text-[14px] leading-relaxed text-muted">{t.tokens.sub}</p>
@@ -77,22 +99,21 @@ export function Tokens() {
       {/* Web AIs via OAuth */}
       <div className="card mt-8 p-5 sm:p-6">
         <div className="flex items-start gap-4">
-          <div className="hidden h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent sm:flex">
+          <div className="hidden h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent-ink sm:flex">
             <Icon name="globe" size={20} />
           </div>
           <div className="min-w-0 flex-1">
             <h2 className="text-[16px] font-semibold tracking-tight">{t.tokens.webTitle}</h2>
             <p className="mt-1 text-[14px] leading-relaxed text-muted">{t.tokens.webSub}</p>
-            <div className="mt-4 flex items-center gap-2 rounded-2xl border border-hairline bg-[#fafafc] py-2 pr-2 pl-4">
-              <code className="min-w-0 flex-1 truncate font-mono text-[13px]">{url}</code>
-              <CopyButton text={url} />
+            <div className="mt-4">
+              <UrlRow url={url} />
             </div>
           </div>
         </div>
       </div>
 
       {/* List */}
-      <h2 className="mt-10 mb-4 text-[13px] font-semibold tracking-wide text-faint uppercase">{t.tokens.listTitle}</h2>
+      <h2 className="mt-10 mb-3 text-[13px] font-semibold text-muted">{t.tokens.listTitle}</h2>
       {tokens === null ? (
         <div className="space-y-3">
           {[0, 1].map((i) => (
@@ -101,7 +122,7 @@ export function Tokens() {
         </div>
       ) : tokens.length === 0 ? (
         <div className="card flex flex-col items-center px-6 py-14 text-center">
-          <div className="flex h-12 w-12 items-center justify-center rounded-full bg-ivory text-faint">
+          <div className="flex h-12 w-12 items-center justify-center rounded-full bg-ivory text-muted">
             <Icon name="key" size={22} />
           </div>
           <p className="mt-4 max-w-[340px] text-[15px] leading-relaxed text-muted">{t.tokens.empty}</p>
@@ -117,31 +138,36 @@ export function Tokens() {
             return (
               <li key={tk.id} className={cx('flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:gap-5 sm:px-6', revoked && 'bg-pearl/60')}>
                 <div className="flex min-w-0 flex-1 items-start gap-3.5">
-                  <div className={cx('flex h-10 w-10 shrink-0 items-center justify-center rounded-xl', revoked ? 'bg-ivory text-faint' : tk.kind === 'oauth' ? 'bg-accent-soft text-accent' : 'bg-ink text-white')}>
+                  <div className={cx('flex h-10 w-10 shrink-0 items-center justify-center rounded-xl', revoked ? 'bg-ivory text-muted' : tk.kind === 'oauth' ? 'bg-accent-soft text-accent-ink' : 'bg-ivory text-ink-2')}>
                     <Icon name={tk.kind === 'oauth' ? 'globe' : 'key'} size={18} />
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <p className={cx('truncate text-[15px] font-semibold', revoked && 'text-muted line-through decoration-black/20')}>{tk.name}</p>
-                      <span className={cx('chip', tk.kind === 'oauth' && 'bg-accent-soft text-accent')}>{tk.kind === 'oauth' ? t.tokens.oauth : t.tokens.bearer}</span>
-                      {revoked && <span className="chip bg-danger-soft text-danger">{t.tokens.revoked}</span>}
+                      <span className={cx('chip', tk.kind === 'oauth' && 'bg-accent-soft text-accent-ink')}>{tk.kind === 'oauth' ? t.tokens.oauth : t.tokens.bearer}</span>
+                      {revoked && <span className="chip text-muted">{t.tokens.revoked}</span>}
                     </div>
-                    <p className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-[12.5px] text-faint">
-                      {tk.kind === 'bearer' && <span className="font-mono text-ink-2">{tk.prefix}…</span>}
-                      <span>{tk.lastUsedAt ? `${t.tokens.lastUsed} ${relativeTime(tk.lastUsedAt, lang)}` : t.tokens.never}</span>
-                      {tk.lastClient && (
-                        <span>
-                          {t.tokens.lastClient}: <span className="text-ink-2">{tk.lastClient}</span>
-                        </span>
-                      )}
-                      <span>
-                        {t.tokens.created} {formatDate(tk.createdAt, lang)}
-                      </span>
+                    <p className="mt-1 text-[13px] leading-[1.6] text-muted">
+                      {[
+                        tk.kind === 'bearer' ? <span key="p" className="font-mono text-ink-2">{tk.prefix}…</span> : null,
+                        <span key="u">{tk.lastUsedAt ? `${t.tokens.lastUsed} ${relativeTime(tk.lastUsedAt, lang)}` : t.tokens.never}</span>,
+                        tk.lastClient && tk.lastClient !== tk.name ? <span key="c" className="text-ink-2">{tk.lastClient}</span> : null,
+                        <span key="d">
+                          {t.tokens.created} {formatDate(tk.createdAt, lang, false, true)}
+                        </span>,
+                      ]
+                        .filter(Boolean)
+                        .map((el, i) => (
+                          <span key={i}>
+                            {i > 0 && <span aria-hidden="true"> · </span>}
+                            {el}
+                          </span>
+                        ))}
                     </p>
                   </div>
                 </div>
                 {!revoked && (
-                  <button className="btn btn-sm btn-secondary ml-[54px] self-start text-danger hover:bg-danger-soft sm:ml-0 sm:self-auto" onClick={() => setToRevoke(tk)}>
+                  <button className="btn btn-sm btn-secondary ml-[54px] self-start text-ink-2 hover:border-danger/20 hover:bg-danger-soft hover:text-danger sm:ml-0 sm:self-auto" onClick={() => setToRevoke(tk)}>
                     {t.tokens.revoke}
                   </button>
                 )}
@@ -152,10 +178,10 @@ export function Tokens() {
       )}
 
       {/* Create */}
-      <Modal open={creating} onClose={closeCreate} width={created ? 640 : 460} labelledBy="create-title">
+      <Modal open={creating} onClose={created ? finishCreated : closeCreate} dismissible={!created} width={created ? 640 : 460} labelledBy="create-title">
         {!created ? (
           <form onSubmit={submit}>
-            <div className="mb-4 flex h-11 w-11 items-center justify-center rounded-full bg-ink text-white">
+            <div className="mb-4 flex h-11 w-11 items-center justify-center rounded-full bg-ivory text-ink-2">
               <Icon name="key" size={20} />
             </div>
             <h2 id="create-title" className="font-display text-[21px] font-semibold tracking-tight">
@@ -193,15 +219,29 @@ export function Tokens() {
               <code className="min-w-0 flex-1 font-mono text-[13px] break-all" data-testid="new-token">
                 {created.token}
               </code>
-              <CopyButton text={created.token} />
+              <CopyButton text={created.token} onCopied={markCopied} />
             </div>
-            <h3 className="mt-7 mb-3 text-[13px] font-semibold tracking-wide text-faint uppercase">{t.tokens.configTitle}</h3>
-            <ConnectGuide url={url} token={created.token} compact filled />
-            <div className="mt-7 flex justify-end">
-              <button className="btn btn-primary" onClick={closeCreate}>
-                {t.tokens.done}
-              </button>
-            </div>
+            <h3 className="mt-7 mb-3 text-[13px] font-semibold text-muted">{t.tokens.configTitle}</h3>
+            <ConnectGuide url={url} token={created.token} compact filled onCopied={markCopied} />
+            {confirmClose ? (
+              <div className="mt-7 rounded-2xl border border-[#ffe2c2] bg-[#fff6ec] p-4" role="alert">
+                <p className="text-[14px] leading-relaxed text-[#8a3d00]">{t.tokens.notCopied}</p>
+                <div className="mt-3 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+                  <button className="btn btn-secondary w-full sm:w-auto" onClick={closeCreate}>
+                    {t.tokens.closeAnyway}
+                  </button>
+                  <button className="btn btn-primary w-full sm:w-auto" onClick={() => setConfirmClose(false)} data-autofocus>
+                    {t.tokens.backToCopy}
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="mt-7 flex justify-end">
+                <button className="btn btn-primary w-full sm:w-auto" onClick={finishCreated}>
+                  {t.tokens.done}
+                </button>
+              </div>
+            )}
           </div>
         )}
       </Modal>
@@ -209,7 +249,7 @@ export function Tokens() {
       <ConfirmDialog
         open={toRevoke !== null}
         danger
-        title={t.tokens.revokeTitle}
+        title={toRevoke?.kind === 'oauth' ? t.tokens.revokeOAuthTitle : t.tokens.revokeTitle}
         body={
           <>
             <span className="mb-2 block font-medium text-ink">{toRevoke?.name}</span>

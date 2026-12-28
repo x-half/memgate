@@ -18,9 +18,11 @@
   --color-accent: #0071e3;
   --color-accent-hover: #0077ed;
   --color-accent-soft: #e8f2fd;
+  /* accent text on accent-soft (5.2:1); plain accent there is only 4.15:1 */
+  --color-accent-ink: #0062c4;
   --color-danger: #d70015;
   --color-danger-soft: #fff1f2;
-  --color-ok: #1f8a3b;
+  --color-ok: #1a7f37;
   --color-hairline: rgb(0 0 0 / 0.08);
 
   --radius-card: 20px;
@@ -41,7 +43,7 @@
   body {
     @apply bg-pearl font-sans text-ink;
     letter-spacing: -0.011em;
-    font-feature-settings: 'cv11', 'ss01';
+    font-feature-settings: 'cv11';
   }
   :lang(zh-CN) body {
     letter-spacing: 0;
@@ -50,9 +52,11 @@
     background: rgb(0 113 227 / 0.18);
   }
   :focus-visible {
-    outline: 3px solid rgb(0 113 227 / 0.35);
+    outline: 2px solid #0071e3;
     outline-offset: 2px;
-    border-radius: 8px;
+  }
+  .input:focus-visible {
+    outline: none;
   }
   button {
     cursor: pointer;
@@ -104,7 +108,7 @@
     @apply inline-flex items-center gap-1.5 rounded-full border border-hairline bg-white/80 px-3 py-1 text-[13px] text-ink-2;
   }
   .chip {
-    @apply inline-flex h-6 items-center rounded-full bg-ivory px-2.5 text-[12px] font-medium text-ink-2;
+    @apply inline-flex h-6 items-center rounded-full bg-ivory px-2.5 text-[13px] font-medium text-ink-2;
   }
   .kbd-code {
     @apply rounded-md bg-ivory px-1.5 py-0.5 font-mono text-[0.86em] text-ink;
@@ -167,7 +171,12 @@
 }
 .flow-line {
   stroke-dasharray: 4 8;
-  animation: dash 1.6s linear infinite;
+  animation: dash 3.2s linear infinite;
+}
+/* Edge fade for horizontally scrolling rows (chips, tabs) so cut-off items read as scrollable. */
+@utility fade-x {
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 12px, #000 calc(100% - 24px), transparent);
+  mask-image: linear-gradient(90deg, transparent 0, #000 12px, #000 calc(100% - 24px), transparent);
 }
 .skeleton {
   background: linear-gradient(90deg, #f0f0f3 0%, #f7f7f9 50%, #f0f0f3 100%);
@@ -189,4 +198,13 @@
     transition-duration: 0.001ms !important;
     scroll-behavior: auto !important;
   }
+}
+
+/* CJK typesetting: Chinese glyphs are full-width boxes, so the negative tracking used for Latin
+   display type makes them look jammed. Unlayered so it beats the tracking utilities. */
+:lang(zh-CN) :is(h1, h2, h3, .font-display) {
+  letter-spacing: 0.005em !important;
+}
+:lang(zh-CN) h1 {
+  line-height: 1.12 !important;
 }

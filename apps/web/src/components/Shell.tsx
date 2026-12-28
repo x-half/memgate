@@ -59,13 +59,13 @@ function UserMenu() {
       <button onClick={() => setOpen((o) => !o)} className="flex items-center gap-2 rounded-full p-0.5 transition hover:bg-black/[0.04] sm:pr-2.5" aria-haspopup="menu" aria-expanded={open}>
         <Avatar name={login} url={user.avatarUrl} />
         <span className="hidden max-w-[140px] truncate text-[13px] font-medium sm:block">{login}</span>
-        <Icon name="chevronDown" size={14} className="hidden text-faint sm:block" />
+        <Icon name="chevronDown" size={14} className="hidden text-muted sm:block" />
       </button>
       {open && (
         <div role="menu" className="animate-scale-in absolute right-0 mt-2 w-60 origin-top-right overflow-hidden rounded-2xl border border-hairline bg-white/95 p-1.5 backdrop-blur" style={{ boxShadow: 'var(--shadow-lift)' }}>
           <div className="px-3 py-2.5">
             <p className="truncate text-[14px] font-semibold">{user.name ?? login}</p>
-            <p className="truncate text-[12.5px] text-faint">@{login}</p>
+            <p className="truncate text-[13px] text-muted">@{login}</p>
           </div>
           <div className="my-1 h-px bg-hairline" />
           <button role="menuitem" onClick={signOut} className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-[14px] hover:bg-ivory">
@@ -130,7 +130,7 @@ export function Shell({ children }: { children: ReactNode }) {
             href={tab.href}
             className={cx(
               'flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-[13px] font-medium transition-colors',
-              active ? 'bg-ink text-white' : 'text-ink-2 hover:bg-black/[0.05]',
+              active ? 'bg-black/[0.06] text-ink' : 'text-muted hover:bg-black/[0.04] hover:text-ink',
             )}
             aria-current={active ? 'page' : undefined}
           >
@@ -145,7 +145,7 @@ export function Shell({ children }: { children: ReactNode }) {
   return (
     <div className="min-h-screen bg-pearl">
       <header className="glass sticky top-0 z-40 border-b border-hairline">
-        <div className="mx-auto flex h-14 max-w-[1200px] items-center gap-4 px-4 sm:px-8">
+        <div className="mx-auto flex h-14 max-w-[1120px] items-center gap-4 px-5 sm:px-8">
           <Link href="/" className="flex items-center gap-2.5 text-[17px] font-semibold tracking-tight">
             <Logo size={26} />
             <span className="hidden sm:inline">MemGate</span>
@@ -156,9 +156,9 @@ export function Shell({ children }: { children: ReactNode }) {
             <UserMenu />
           </div>
         </div>
-        <nav className="no-scrollbar flex gap-1 overflow-x-auto px-4 pb-2.5 md:hidden">{tabs}</nav>
+        <nav className="no-scrollbar flex gap-1 overflow-x-auto px-5 pb-2.5 md:hidden">{tabs}</nav>
       </header>
-      <main className="mx-auto max-w-[1200px] px-4 pt-8 pb-20 sm:px-8 sm:pt-10">
+      <main className="mx-auto max-w-[1120px] px-5 pt-8 pb-20 sm:px-8 sm:pt-10">
         {loading || !user ? (
           <div className="space-y-4">
             <div className="skeleton h-9 w-56 rounded-xl" />

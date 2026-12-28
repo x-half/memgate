@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from '../components/Icon';
-import { ConfirmDialog, Segmented, Spinner, useToast } from '../components/ui';
-import { formatDate, relativeTime, useI18n } from '../i18n';
+import { ConfirmDialog, Segmented, Spinner, useOverflowFade, useToast } from '../components/ui';
+import { formatDate, quote, relativeTime, useI18n } from '../i18n';
 import { api, cx, Link, useApp, type Memory, type Stats } from '../lib';
 
 interface TopicRow {
@@ -43,7 +43,7 @@ function ExportMenu() {
           ].map((o) => (
             <a key={o.href} role="menuitem" href={o.href} onClick={() => setOpen(false)} className="flex items-center justify-between rounded-xl px-3 py-2.5 text-[14px] hover:bg-ivory">
               {o.label}
-              <span className="font-mono text-[11px] text-faint">{o.ext}</span>
+              <span className="font-mono text-[12px] text-muted">{o.ext}</span>
             </a>
           ))}
         </div>
@@ -52,37 +52,32 @@ function ExportMenu() {
   );
 }
 
-function MemoryCard({ m, onDelete, query }: { m: Memory; onDelete: (m: Memory) => void; query: string }) {
+function MemoryCard({ m, onDelete, onTopic, query }: { m: Memory; onDelete: (m: Memory) => void; onTopic: (topic: string) => void; query: string }) {
   const { t, lang } = useI18n();
   const [expanded, setExpanded] = useState(false);
   const long = m.content.length > 280 || m.content.split('\n').length > 5;
   return (
-    <article className="card group animate-fade-up p-5 transition-shadow duration-300 hover:shadow-[var(--shadow-lift)] sm:p-6">
+    <article className="card group animate-fade-up p-5 transition-shadow duration-300 hover:shadow-[var(--shadow-lift)]">
       <div className="flex items-start gap-3">
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex h-6 items-center rounded-full bg-accent-soft px-2.5 font-mono text-[11.5px] font-medium text-accent">{m.topic}</span>
-            {m.status === 'archived' && (
-              <span className="inline-flex h-6 items-center gap-1 rounded-full bg-ivory px-2.5 text-[11.5px] font-medium text-muted">
-                <Icon name="archive" size={12} />
-                {t.dash.archived}
-              </span>
-            )}
-          </div>
-          <h3 className="mt-3 text-[17px] leading-snug font-semibold tracking-tight break-words">
-            <Highlight text={m.title} query={query} />
-          </h3>
-        </div>
+        <h3 className="min-w-0 flex-1 text-[17px] leading-snug font-semibold tracking-tight break-words">
+          <Highlight text={m.title} query={query} />
+        </h3>
+        {m.status === 'archived' && (
+          <span className="inline-flex h-6 shrink-0 items-center gap-1 rounded-full bg-ivory px-2.5 text-[13px] font-medium text-muted">
+            <Icon name="archive" size={12} />
+            {t.dash.archived}
+          </span>
+        )}
         <button
           onClick={() => onDelete(m)}
-          className="-mt-1 -mr-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-faint transition-colors hover:bg-danger-soft hover:text-danger sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100"
+          className="-mt-1.5 -mr-1.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-muted transition-colors hover:bg-danger-soft hover:text-danger focus-visible:opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100"
           aria-label={t.dash.delete}
           title={t.dash.delete}
         >
           <Icon name="trash" size={17} />
         </button>
       </div>
-      <p className={cx('mt-2.5 text-[15px] leading-[1.7] break-words whitespace-pre-wrap text-ink-2', !expanded && long && 'line-clamp-4')}>
+      <p className={cx('mt-2 text-[15px] leading-[1.7] break-words whitespace-pre-wrap text-ink-2', !expanded && long && 'line-clamp-4')}>
         <Highlight text={m.content} query={query} />
       </p>
       {long && (
@@ -92,14 +87,21 @@ function MemoryCard({ m, onDelete, query }: { m: Memory; onDelete: (m: Memory) =
       )}
       {m.archived_reason && (
         <p className="mt-3 rounded-xl bg-ivory px-3 py-2 text-[13px] text-muted">
-          {t.dash.archivedReason}: {m.archived_reason}
+          {t.dash.archivedReason}
+          {m.archived_reason}
         </p>
       )}
-      <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-hairline pt-3.5 text-[12.5px] text-faint">
-        <span className="inline-flex items-center gap-1.5 font-medium text-ink-2">
-          <span className="h-1.5 w-1.5 rounded-full bg-accent" />
-          {t.dash.via(m.source_agent)}
-        </span>
+      <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1.5 text-[13px] leading-[1.6] text-muted">
+        <button
+          onClick={() => onTopic(m.topic)}
+          className="inline-flex h-6 items-center rounded-full bg-accent-soft px-2.5 font-mono text-[12px] font-medium text-accent-ink transition-colors hover:bg-[#dbeafc]"
+          title={m.topic}
+        >
+          {m.topic}
+        </button>
+        <span aria-hidden="true">·</span>
+        <span className="font-medium text-ink-2">{t.dash.via(m.source_agent)}</span>
+        <span aria-hidden="true">·</span>
         <span title={formatDate(m.updated_at, lang, true)}>{relativeTime(m.updated_at, lang)}</span>
         {m.tags.length > 0 && (
           <span className="flex flex-wrap gap-1.5">
@@ -140,7 +142,8 @@ function Highlight({ text, query }: { text: string; query: string }) {
 }
 
 export function Dashboard() {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
+  const chips = useOverflowFade<HTMLElement>();
   const { refresh } = useApp();
   const toast = useToast();
   const [status, setStatus] = useState<'active' | 'archived'>('active');
@@ -222,24 +225,23 @@ export function Dashboard() {
 
   return (
     <div>
-      <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
+      <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="font-display text-[30px] font-semibold tracking-[-0.025em] sm:text-[34px]">{t.dash.title}</h1>
           <p className="mt-1.5 text-[14px] text-muted">{stats ? t.dash.stats(stats.active, stats.topics, stats.archived) : '\u00a0'}</p>
+          <p className="mt-1 flex items-start gap-1.5 text-[13px] leading-[1.6] text-muted">
+            <Icon name="lock" size={14} className="mt-[3px] shrink-0" />
+            <span>{t.app.readOnly}</span>
+          </p>
         </div>
         <div className="flex items-center gap-2.5">
           <label className="relative flex-1 sm:w-[300px] sm:flex-none">
             <span className="sr-only">{t.dash.search}</span>
-            <Icon name="search" size={17} className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-faint" />
+            <Icon name="search" size={17} className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-muted" />
             <input className="input rounded-full pl-10" placeholder={t.dash.search} value={query} onChange={(e) => setQuery(e.target.value)} type="search" />
           </label>
           <ExportMenu />
         </div>
-      </div>
-
-      <div className="mt-5 flex items-center gap-2 rounded-2xl border border-hairline bg-white/60 px-4 py-2.5 text-[13px] text-muted">
-        <Icon name="lock" size={15} className="shrink-0" />
-        <span>{t.app.readOnly}</span>
       </div>
 
       {isEmptyAccount ? (
@@ -259,8 +261,8 @@ export function Dashboard() {
                 { value: 'archived', label: `${t.dash.archived}${stats?.archived ? ` · ${stats.archived}` : ''}` },
               ]}
             />
-            <p className="mt-6 mb-2 hidden px-3 text-[12px] font-semibold tracking-wide text-faint uppercase lg:block">{t.dash.topics}</p>
-            <nav className="no-scrollbar -mx-4 mt-4 flex gap-1.5 overflow-x-auto px-4 lg:mx-0 lg:mt-0 lg:flex-col lg:gap-0.5 lg:px-0">
+            <p className="mt-6 mb-2 hidden px-3 text-[13px] font-semibold text-muted lg:block">{t.dash.topics}</p>
+            <nav ref={chips.ref} className={cx('no-scrollbar -mx-5 mt-4 flex gap-1.5 overflow-x-auto px-5 py-1 lg:mx-0 lg:py-0 lg:mt-0 lg:flex-col lg:gap-0.5 lg:px-0', chips.fade && 'max-lg:fade-x')}>
               <TopicButton label={t.dash.all} count={total} active={topic === null} onClick={() => setTopic(null)} />
               {topicList?.map((r) => (
                 <TopicButton key={r.topic} label={r.topic} count={r.count} active={topic === r.topic} onClick={() => setTopic(r.topic)} mono />
@@ -274,28 +276,34 @@ export function Dashboard() {
             {error ? (
               <div className="card flex flex-col items-center p-10 text-center">
                 <p className="text-[15px] text-muted">{t.common.error}</p>
-                <button className="btn btn-secondary mt-4" onClick={load}>
+                <button
+                  className="btn btn-secondary mt-4"
+                  onClick={() => {
+                    load();
+                    loadTopics().catch(() => setError(true));
+                  }}
+                >
                   {t.common.retry}
                 </button>
               </div>
             ) : items === null ? (
               <div className="space-y-4">
                 {[0, 1, 2].map((i) => (
-                  <div key={i} className="skeleton h-40 rounded-[20px]" />
+                  <div key={i} className="skeleton h-32 rounded-[20px]" />
                 ))}
               </div>
             ) : items.length === 0 ? (
               <div className="card flex flex-col items-center px-6 py-16 text-center">
-                <div className="flex h-12 w-12 items-center justify-center rounded-full bg-ivory text-faint">
+                <div className="flex h-12 w-12 items-center justify-center rounded-full bg-ivory text-muted">
                   <Icon name="search" size={22} />
                 </div>
                 <p className="mt-4 text-[17px] font-semibold">{t.dash.noResults}</p>
                 <p className="mt-1 text-[14px] text-muted">{t.dash.noResultsSub}</p>
               </div>
             ) : (
-              <div className="space-y-4">
+              <div className="space-y-3">
                 {items.map((m) => (
-                  <MemoryCard key={m.id} m={m} onDelete={setToDelete} query={q} />
+                  <MemoryCard key={m.id} m={m} onDelete={setToDelete} onTopic={setTopic} query={q} />
                 ))}
                 {cursor && (
                   <div className="flex justify-center pt-2">
@@ -317,7 +325,7 @@ export function Dashboard() {
         title={t.dash.deleteTitle}
         body={
           <>
-            <span className="mb-2 block font-medium text-ink">「{toDelete?.title}」</span>
+            <span className="mb-2 block font-medium text-ink">{toDelete ? quote(toDelete.title, lang) : ''}</span>
             {t.dash.deleteBody}
           </>
         }
@@ -342,7 +350,7 @@ function TopicButton({ label, count, active, onClick, mono }: { label: string; c
       )}
     >
       <span className={cx('truncate', mono && 'font-mono text-[13px]')}>{label}</span>
-      <span className={cx('text-[12px] tabular-nums', active ? 'text-accent' : 'text-faint')}>{count}</span>
+      <span className={cx('text-[13px] tabular-nums', active ? 'text-accent-ink' : 'text-muted')}>{count}</span>
     </button>
   );
 }
@@ -356,10 +364,11 @@ function EmptyAccount() {
       </div>
       <h2 className="mt-6 text-[21px] font-semibold tracking-tight">{t.dash.empty}</h2>
       <p className="mt-2 max-w-[380px] text-[15px] leading-relaxed text-muted">{t.dash.emptySub}</p>
-      <Link href="/tokens" className="btn btn-primary mt-7">
+      <Link href="/tokens?new=1" className="btn btn-primary mt-7">
         <Icon name="plus" size={17} />
         {t.dash.emptyCta}
       </Link>
+      <p className="mt-3 text-[13px] text-muted">{t.dash.emptyHint}</p>
     </div>
   );
 }

@@ -1,17 +1,17 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Icon, type IconName } from '../components/Icon';
 import { Spinner } from '../components/ui';
-import { useI18n, type Lang } from '../i18n';
+import { quote, useI18n, type Lang } from '../i18n';
 import { api, cx, type AuditEvent } from '../lib';
 
 const ICON: Record<string, { icon: IconName; tone: string }> = {
-  create: { icon: 'plus', tone: 'bg-accent-soft text-accent' },
-  update: { icon: 'pen', tone: 'bg-accent-soft text-accent' },
+  create: { icon: 'plus', tone: 'bg-accent-soft text-accent-ink' },
+  update: { icon: 'pen', tone: 'bg-accent-soft text-accent-ink' },
   archive: { icon: 'archive', tone: 'bg-ivory text-ink-2' },
   delete_by_user: { icon: 'trash', tone: 'bg-danger-soft text-danger' },
-  token_create: { icon: 'key', tone: 'bg-ink text-white' },
+  token_create: { icon: 'key', tone: 'bg-ivory text-ink-2' },
   token_revoke: { icon: 'x', tone: 'bg-ivory text-ink-2' },
-  oauth_grant: { icon: 'globe', tone: 'bg-accent-soft text-accent' },
+  oauth_grant: { icon: 'globe', tone: 'bg-accent-soft text-accent-ink' },
   oauth_ended: { icon: 'x', tone: 'bg-ivory text-ink-2' },
 };
 
@@ -57,9 +57,13 @@ export function Audit() {
   return (
     <div>
       <h1 className="font-display text-[30px] font-semibold tracking-[-0.025em] sm:text-[34px]">{t.audit.title}</h1>
-      <p className="mt-1.5 max-w-[560px] text-[14px] leading-relaxed text-muted">{t.audit.sub}</p>
+      <p className="mt-1.5 max-w-[760px] text-[14px] leading-relaxed text-muted">
+        {t.audit.sub}
+        {lang === 'en' ? ' ' : ''}
+        {t.audit.retention}
+      </p>
 
-      <div className="mt-8 max-w-[820px]">
+      <div className="mt-8">
         {error ? (
           <div className="card p-8 text-center text-[15px] text-muted">{t.common.error}</div>
         ) : events === null ? (
@@ -70,7 +74,7 @@ export function Audit() {
           </div>
         ) : events.length === 0 ? (
           <div className="card flex flex-col items-center px-6 py-14 text-center">
-            <div className="flex h-12 w-12 items-center justify-center rounded-full bg-ivory text-faint">
+            <div className="flex h-12 w-12 items-center justify-center rounded-full bg-ivory text-muted">
               <Icon name="clock" size={22} />
             </div>
             <p className="mt-4 text-[15px] text-muted">{t.audit.empty}</p>
@@ -79,7 +83,7 @@ export function Audit() {
           <div className="space-y-9">
             {groups.map((g) => (
               <section key={g.label}>
-                <h2 className="mb-3 text-[13px] font-semibold tracking-wide text-faint">{g.label}</h2>
+                <h2 className="mb-3 text-[13px] font-semibold text-muted">{g.label}</h2>
                 <ol className="card overflow-hidden">
                   {g.items.map((e, i) => {
                     const k = kindOf(e);
@@ -96,15 +100,25 @@ export function Audit() {
                         <div className="min-w-0 flex-1">
                           <p className="text-[14.5px] leading-snug">
                             <span className="text-ink">{sentence}</span>
-                            {title && <span className="font-semibold text-ink"> 「{title}」</span>}
+                            {title && (
+                              <span className="font-semibold text-ink">
+                                {lang === 'en' ? ' ' : ''}
+                                {quote(title, lang)}
+                              </span>
+                            )}
                           </p>
-                          <p className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[12.5px] text-faint">
+                          <p className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[13px] text-muted">
                             <time dateTime={new Date(e.createdAt).toISOString()}>
                               {new Intl.DateTimeFormat(lang === 'zh' ? 'zh-CN' : 'en', { hour: '2-digit', minute: '2-digit' }).format(e.createdAt)}
                             </time>
-                            {topic && <span className="font-mono text-accent">{topic}</span>}
-                            {reason && <span>· {reason}</span>}
+                            {topic && <span className="font-mono text-[12.5px] text-accent-ink">{topic}</span>}
                           </p>
+                          {reason && (
+                            <p className="mt-1.5 text-[13px] leading-[1.6] text-muted">
+                              {t.audit.reason}
+                              {reason}
+                            </p>
+                          )}
                         </div>
                       </li>
                     );

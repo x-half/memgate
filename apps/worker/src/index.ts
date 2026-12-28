@@ -36,7 +36,7 @@ function consentHeaders(nonce: string, extra?: Headers) {
   const h = new Headers(extra);
   h.set('Content-Type', 'text/html; charset=utf-8');
   h.set('Cache-Control', 'no-store');
-  h.set('Content-Security-Policy', `default-src 'none'; style-src 'nonce-${nonce}'; img-src https://avatars.githubusercontent.com; form-action 'self'; frame-ancestors 'none'; base-uri 'none'`);
+  h.set('Content-Security-Policy', `default-src 'none'; style-src 'nonce-${nonce}'; img-src 'self' https://avatars.githubusercontent.com; form-action 'self'; frame-ancestors 'none'; base-uri 'none'`);
   h.set('X-Frame-Options', 'DENY');
   h.set('Referrer-Policy', 'no-referrer');
   h.set('X-Content-Type-Options', 'nosniff');

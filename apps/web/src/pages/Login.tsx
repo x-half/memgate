@@ -2,10 +2,17 @@ import { useEffect } from 'react';
 import { GitHubMark, Icon, Logo } from '../components/Icon';
 import { LangToggle } from '../components/ui';
 import { useI18n } from '../i18n';
-import { Link, navigate, useApp, useLocation } from '../lib';
+import { Link, navigate, selfHostUrl, signInOpen, useApp, useLocation } from '../lib';
 
+/** Same rule as the worker's safeNext: same-origin relative paths only, no control characters or backslashes. */
 function safeNext(v: string | null) {
-  if (!v || !v.startsWith('/') || v.startsWith('//') || v.startsWith('/\\')) return '/dashboard';
+  // eslint-disable-next-line no-control-regex
+  if (!v || v.length > 2048 || !v.startsWith('/') || v.startsWith('//') || /[\u0000-\u001F\u007F-\u009F\\]/.test(v)) return '/dashboard';
+  try {
+    if (new URL(v, location.origin).origin !== location.origin) return '/dashboard';
+  } catch {
+    return '/dashboard';
+  }
   return v;
 }
 
@@ -17,6 +24,7 @@ export function Login() {
   const next = safeNext(params.get('next'));
   const error = params.get('error');
   const forOAuth = next.startsWith('/authorize');
+  const open = signInOpen(config);
 
   useEffect(() => {
     if (!loading && user) {
@@ -40,19 +48,16 @@ export function Login() {
       <main className="flex flex-1 items-start justify-center px-5 pt-8 pb-16 sm:items-center sm:pt-0">
         <div className="animate-fade-up w-full max-w-[420px]">
           <div className="card p-8 sm:p-10">
-            <div className="flex justify-center">
-              <Logo size={52} />
-            </div>
-            <h1 className="font-display mt-6 text-center text-[26px] font-semibold tracking-[-0.025em]">{t.login.title}</h1>
-            <p className="mt-3 text-center text-[15px] leading-relaxed text-muted">{t.login.sub}</p>
+            <h1 className="font-display text-center text-[26px] font-semibold tracking-[-0.025em]">{t.login.title}</h1>
+            <p className="mt-3 text-center text-[15px] leading-relaxed text-muted">{open === false ? t.login.notConfigured : t.login.sub}</p>
 
             {forOAuth && (
-              <div className="mt-6 flex items-center gap-2.5 rounded-xl bg-accent-soft px-3.5 py-3 text-[13.5px] text-accent">
+              <div className="mt-6 flex items-center gap-2.5 rounded-xl bg-accent-soft px-3.5 py-3 text-[13.5px] text-accent-ink">
                 <Icon name="link" size={16} />
                 <span>{t.login.continueTo}</span>
               </div>
             )}
-            {error && (
+            {error && !(open === false && error === 'github_not_configured') && (
               <div className="mt-6 flex items-start gap-2.5 rounded-xl bg-danger-soft px-3.5 py-3 text-[13.5px] text-danger" role="alert">
                 <Icon name="alert" size={16} className="mt-0.5 shrink-0" />
                 <span>{t.login.errors[error] ?? t.common.error}</span>
@@ -60,13 +65,17 @@ export function Login() {
             )}
 
             <div className="mt-8 space-y-3">
-              {config?.github !== false ? (
+              {config?.github !== false && (
                 <a href={githubHref} className="btn btn-lg w-full bg-ink text-white hover:bg-black">
                   <GitHubMark size={20} />
                   {t.login.github}
                 </a>
-              ) : (
-                <div className="rounded-xl border border-hairline bg-ivory px-4 py-3 text-center text-[13.5px] text-muted">{t.login.notConfigured}</div>
+              )}
+              {open === false && (
+                <a href={selfHostUrl(config)} target="_blank" rel="noreferrer" className="btn btn-secondary btn-lg w-full">
+                  <Icon name="server" size={18} />
+                  {t.login.guide}
+                </a>
               )}
               {config?.devLogin && (
                 <a href={devHref} className="btn btn-secondary btn-lg w-full">
@@ -75,7 +84,7 @@ export function Login() {
                 </a>
               )}
             </div>
-            <p className="mt-7 text-center text-[12.5px] leading-relaxed text-faint">{t.login.terms}</p>
+            {open !== false && <p className="mt-7 text-center text-[13px] leading-relaxed text-muted">{t.login.terms}</p>}
           </div>
           <div className="mt-6 text-center">
             <Link href="/" className="text-[14px] text-muted hover:text-ink">

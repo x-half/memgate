@@ -173,3 +173,8 @@ export const mcpUrl = (c: Config | null) => c?.mcpUrl ?? `${location.origin}/mcp
 export function cx(...parts: (string | false | null | undefined)[]) {
   return parts.filter(Boolean).join(' ');
 }
+
+/** Whether this deployment can sign anyone in (null while the config is loading). */
+export const signInOpen = (c: Config | null): boolean | null => (c === null ? null : c.github || c.devLogin);
+export const repoUrl = (c: Config | null) => c?.repoUrl ?? 'https://github.com/x-half/memgate';
+export const selfHostUrl = (c: Config | null) => `${repoUrl(c)}#self-hosting`;
