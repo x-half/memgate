@@ -6,6 +6,9 @@
  */
 export type PromptKind = 'agent' | 'chat';
 
+/** The hosted instance memgate-cli talks to by default (no --url needed). */
+const DEFAULT_ORIGIN = 'https://mem.halfxai.com';
+
 /** True when `token` is a real mg_sk_ token rather than a placeholder. */
 export const isRealToken = (token: string | null | undefined): token is string => !!token && /^mg_sk_[0-9A-Za-z]{43}$/.test(token);
 
@@ -54,17 +57,19 @@ export function buildAgentPrompt(opts: { origin: string; token?: string | null; 
     return [
       `请为你自己接入 MemGate（我的长期记忆，所有 AI 共用一份），然后按下面的规则使用它。完整说明：${origin}/agent.md（能联网就先读一遍）。`,
       '',
-      `令牌：${T}`,
-      real
-        ? '不要把令牌写进记忆、代码仓库或回复里。'
-        : `令牌还是占位符的话，先向我要（我在 ${origin}/tokens 创建）。不要把令牌写进记忆、代码仓库或回复里。`,
+      '一、接入（首选：一条命令，不用令牌）',
+      `如果你能在我的电脑上运行终端命令，运行：npx -y memgate-cli setup --yes${origin === DEFAULT_ORIGIN ? '' : ` --url ${origin}`}`,
+      '它会打开我的浏览器，我点「授权」即可（SSH 或没有浏览器时，它会显示一个 8 位代码，告诉我去哪里输入）。然后它会给这台电脑上的 Claude Code、Cursor、Codex、Claude Desktop、Windsurf、Gemini CLI 接好 MemGate，配置里不写令牌。命令运行期间把它打印的链接或代码转告我；跑完后告诉我需要重启哪些应用。',
       '',
-      `一、接入（服务名 memgate；远程 MCP 地址 ${mcp}；请求头 Authorization: Bearer <令牌>）`,
+      `不能运行命令时，才手动配置（服务名 memgate；远程 MCP 地址 ${mcp}；请求头 Authorization: Bearer <令牌>）：`,
+      real
+        ? `令牌：${T}（不要把令牌写进记忆、代码仓库或回复里）`
+        : `令牌向我要（我在 ${origin}/tokens 创建），不要把令牌写进记忆、代码仓库或回复里。`,
       `- Claude Code：claude mcp add --transport http --scope user memgate ${mcp} --header "Authorization: Bearer ${T}"`,
       `- Cursor：在 ~/.cursor/mcp.json 的 mcpServers 里加入 "memgate": { "url": "${mcp}", "headers": { "Authorization": "Bearer ${T}" } }`,
       `- Codex：在 ~/.codex/config.toml 加入 [mcp_servers.memgate]，url = "${mcp}"，http_headers = { Authorization = "Bearer ${T}" }`,
       `- 其他客户端：添加远程 MCP 服务器（同上地址和请求头）；只支持 stdio 的，用 npx -y mcp-remote ${mcp} --header "Authorization: Bearer ${T}"`,
-      '加好后如果需要重新加载 MCP，告诉我要重启什么；然后调用 memory_brief 验证，用一句话告诉我结果。',
+      '接好后如果需要重新加载 MCP，告诉我要重启什么；然后调用 memory_brief 验证，用一句话告诉我结果。',
       '',
       '二、使用规则',
       ...rulesZh('Claude Code / Cursor / Codex'),
@@ -73,12 +78,14 @@ export function buildAgentPrompt(opts: { origin: string; token?: string | null; 
   return [
     `Set yourself up with MemGate (my long-term memory, shared by every AI I use), then follow the rules below. Full guide: ${origin}/agent.md (read it first if you can browse).`,
     '',
-    `Token: ${T}`,
-    real
-      ? 'Never put the token in memory, in a repository or in your replies.'
-      : `If the token is still a placeholder, ask me for it (I create it at ${origin}/tokens). Never put the token in memory, in a repository or in your replies.`,
+    '1) Connect (preferred: one command, no token)',
+    `If you can run terminal commands on my computer, run: npx -y memgate-cli setup --yes${origin === DEFAULT_ORIGIN ? '' : ` --url ${origin}`}`,
+    'It opens my browser and I click Authorize (over SSH or without a browser it shows an 8-character code and where to enter it). It then connects Claude Code, Cursor, Codex, Claude Desktop, Windsurf and Gemini CLI on this computer, with no token in any config file. Relay the link or code it prints while it runs; afterwards tell me which apps to restart.',
     '',
-    `1) Connect (server name memgate; remote MCP URL ${mcp}; header Authorization: Bearer <token>)`,
+    `Only if you cannot run commands, configure by hand (server name memgate; remote MCP URL ${mcp}; header Authorization: Bearer <token>):`,
+    real
+      ? `Token: ${T} (never put it in memory, in a repository or in your replies)`
+      : `Ask me for the token (I create it at ${origin}/tokens). Never put it in memory, in a repository or in your replies.`,
     `- Claude Code: claude mcp add --transport http --scope user memgate ${mcp} --header "Authorization: Bearer ${T}"`,
     `- Cursor: add "memgate": { "url": "${mcp}", "headers": { "Authorization": "Bearer ${T}" } } to mcpServers in ~/.cursor/mcp.json`,
     `- Codex: add [mcp_servers.memgate] with url = "${mcp}" and http_headers = { Authorization = "Bearer ${T}" } to ~/.codex/config.toml`,
@@ -92,9 +99,9 @@ export function buildAgentPrompt(opts: { origin: string; token?: string | null; 
 
 /** One-line version for agents that can read a URL. */
 export function buildShortPrompt(opts: { origin: string; token?: string | null; lang: 'zh' | 'en' }): string {
-  const real = isRealToken(opts.token);
+  const flag = opts.origin === DEFAULT_ORIGIN ? '' : ` --url ${opts.origin}`;
   if (opts.lang === 'zh') {
-    return `读取 ${opts.origin}/agent.md，按其中步骤为你自己接入 MemGate 并遵守里面的使用规则。令牌是 ${real ? opts.token : '<你的令牌>'}。`;
+    return `在我电脑的终端运行 npx -y memgate-cli setup --yes${flag} 接入 MemGate（会打开浏览器，我点「授权」即可），然后读取 ${opts.origin}/agent.md 并遵守里面的使用规则。`;
   }
-  return `Read ${opts.origin}/agent.md, set yourself up with MemGate by following it, and follow its rules. My token is ${real ? opts.token : '<YOUR_TOKEN>'}.`;
+  return `Run npx -y memgate-cli setup --yes${flag} in a terminal on my computer to connect MemGate (it opens my browser; I click Authorize), then read ${opts.origin}/agent.md and follow its rules.`;
 }

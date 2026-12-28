@@ -327,10 +327,16 @@ export function snippets(url: string, token: string) {
       lang: '~/.codex/config.toml',
       code: `[mcp_servers.memgate]\nurl = "${url}"\nhttp_headers = { Authorization = "Bearer ${token}" }`,
     },
-    cli: {
-      lang: 'mcp.json (stdio)',
-      code: JSON.stringify({ mcpServers: { memgate: { command: 'npx', args: ['-y', 'memgate-cli'], env: { MEMGATE_TOKEN: token, MEMGATE_URL: url } } } }, null, 2),
-    },
+    cli: isRealToken(token)
+      ? {
+          lang: 'mcp.json (stdio)',
+          code: JSON.stringify({ mcpServers: { memgate: { command: 'npx', args: ['-y', 'memgate-cli'], env: { MEMGATE_TOKEN: token, MEMGATE_URL: url } } } }, null, 2),
+        }
+      : {
+          // After `npx memgate-cli login` the bridge reads the stored sign-in: no token in the file.
+          lang: 'mcp.json (stdio)',
+          code: JSON.stringify({ mcpServers: { memgate: { command: 'npx', args: ['-y', 'memgate-cli'] } } }, null, 2),
+        },
     remote: {
       lang: 'mcp.json (remote)',
       code: JSON.stringify({ mcpServers: { memgate: { type: 'http', url, headers: { Authorization: `Bearer ${token}` } } } }, null, 2),
@@ -386,6 +392,27 @@ export function ConnectGuide({ url, token, compact, filled, onCopied, initial }:
     <div>
       <Segmented value={tab} onChange={setTab} options={options} className="mb-4" label={t.connect.clientLabel} />
       {body}
+    </div>
+  );
+}
+
+/** The one-command path for local tools: `npx -y memgate-cli setup`. */
+export const CLI_SETUP_COMMAND = 'npx -y memgate-cli setup';
+
+export function CliSetup({ className, withTitle = true }: { className?: string; withTitle?: boolean }) {
+  const { t } = useI18n();
+  return (
+    <div className={className} data-testid="cli-setup">
+      {withTitle && <h3 className="mb-2 text-[15px] font-semibold">{t.connect.cliTitle}</h3>}
+      <div className="flex min-h-11 items-center gap-2 rounded-md border border-line-strong bg-surface py-1.5 pr-1.5 pl-3">
+        <span className="font-mono text-[13px] text-faint select-none" aria-hidden="true">
+          $
+        </span>
+        <code className="min-w-0 flex-1 font-mono text-[14px] break-all text-ink">{CLI_SETUP_COMMAND}</code>
+        <CopyButton text={CLI_SETUP_COMMAND} />
+      </div>
+      <p className="mt-2 text-[13px] leading-[1.65] text-ink-2">{t.connect.cliHint2}</p>
+      <p className="mt-1 text-[12px] leading-[1.6] text-muted">{t.connect.cliSsh}</p>
     </div>
   );
 }

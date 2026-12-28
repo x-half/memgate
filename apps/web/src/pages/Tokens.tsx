@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Icon } from '../components/Icon';
-import { AgentPrompt, ConfirmDialog, ConnectGuide, CopyButton, Modal, Spinner, UrlRow, useToast } from '../components/ui';
+import { AgentPrompt, CliSetup, ConfirmDialog, ConnectGuide, CopyButton, Modal, Spinner, UrlRow, useToast } from '../components/ui';
 import { formatDate, relativeTime, useI18n } from '../i18n';
 import { api, cx, mcpUrl, navigate, useApp, useLocation, type TokenInfo } from '../lib';
 
@@ -143,6 +143,17 @@ export function Tokens() {
           {t.tokens.create}
         </button>
       </div>
+
+      {/* Local AI tools: memgate-cli signs in through the browser, so no token is copied. */}
+      <section className="mt-8 grid gap-3 border-t border-line pt-6 md:grid-cols-[240px_minmax(0,1fr)] md:gap-8">
+        <div>
+          <h2 className="text-[14px] font-semibold">{t.tokens.localTitle}</h2>
+          <p className="mt-1 text-[13px] leading-[1.6] text-muted">{t.tokens.localClients}</p>
+        </div>
+        <div className="min-w-0 max-w-[720px]">
+          <CliSetup withTitle={false} />
+        </div>
+      </section>
 
       {/* Web AIs via OAuth: a plain section, not a card with an icon chip. */}
       <section className="mt-8 grid gap-3 border-t border-line pt-6 md:grid-cols-[240px_minmax(0,1fr)] md:gap-8">

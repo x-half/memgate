@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Brand, GitHubMark, Icon } from '../components/Icon';
-import { AgentPrompt, ConnectGuide, LangToggle } from '../components/ui';
+import { AgentPrompt, CliSetup, ConnectGuide, LangToggle } from '../components/ui';
 import { useI18n } from '../i18n';
 import { cx, Link, mcpUrl, repoUrl, selfHostUrl, signInOpen, useApp } from '../lib';
 
@@ -270,6 +270,7 @@ export function Landing() {
               </ol>
             </div>
             <div className="min-w-0 lg:pt-14">
+              <CliSetup className="mb-8" />
               <AgentPrompt origin={mcpUrl(config).replace(/\/mcp$/, '')} />
               <h3 className="mt-8 mb-3 text-[13px] font-semibold text-ink-2">{t.connect.manual}</h3>
               <div className="panel p-4 sm:p-5">
