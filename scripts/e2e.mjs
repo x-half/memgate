@@ -537,7 +537,8 @@ if (!cookie) {
     const cursor = JSON.parse(fs.readFileSync(path.join(fakeHome, '.cursor', 'mcp.json'), 'utf8'));
     assert.deepEqual(cursor.mcpServers.other, { command: 'x' });
     assert.equal(cursor.mcpServers.memgate.command, 'npx');
-    assert.deepEqual(cursor.mcpServers.memgate.env, { MEMGATE_URL: MCP });
+    // The hosted default needs no MEMGATE_URL; any other server is passed through the env.
+    assert.deepEqual(cursor.mcpServers.memgate.env, MCP === 'https://mem.halfxai.com/mcp' ? undefined : { MEMGATE_URL: MCP });
     const codex = fs.readFileSync(path.join(fakeHome, '.codex', 'config.toml'), 'utf8');
     assert.match(codex, /\[mcp_servers\.memgate\]/);
     assert.ok(!JSON.stringify(cursor).includes('mg_sk_') && !codex.includes('mg_sk_') && !r.out.includes('mg_sk_'));

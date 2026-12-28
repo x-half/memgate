@@ -7,7 +7,7 @@
 import { spawn } from 'node:child_process';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { createServer, type Server } from 'node:http';
-import { hostname, release } from 'node:os';
+import { hostname, release, userInfo } from 'node:os';
 import type { AddressInfo } from 'node:net';
 import { VERSION } from './config.js';
 
@@ -45,7 +45,22 @@ export function pkcePair(): { verifier: string; challenge: string } {
   return { verifier, challenge };
 }
 
-export const defaultDeviceName = () => hostname().replace(/\.local$/i, '') || 'unknown device';
+/** This computer's name as the console will show it ("CLI · <name>"). */
+export function defaultDeviceName(host: string = hostname(), platform: NodeJS.Platform = process.platform, user?: string): string {
+  const h = host.replace(/\.(local|lan|home)$/i, '').trim();
+  if (h && !/^(\(none\)|localhost|localhost\.localdomain|ubuntu|debian)$/i.test(h)) return h;
+  // Containers and fresh VMs often have no useful hostname: name the OS and the user instead.
+  const os = platform === 'darwin' ? 'Mac' : platform === 'win32' ? 'Windows' : platform === 'linux' ? 'Linux' : platform;
+  let u = user;
+  if (u === undefined) {
+    try {
+      u = userInfo().username;
+    } catch {
+      u = '';
+    }
+  }
+  return u ? `${os} (${u})` : `${os} computer`;
+}
 export const CLIENT_NAME = `memgate-cli ${VERSION}`;
 
 /** True when a browser on this machine is unlikely: SSH sessions, CI, Linux without a display. */
@@ -118,7 +133,7 @@ export interface LoopbackOptions {
   timeoutMs?: number;
   /** Do not try to open a browser; only print the URL. */
   noBrowser?: boolean;
-  messages: { opening: string; openFailed: string; ifNotOpened: string; waiting: (min: number) => string; remoteHint: string };
+  messages: { opening: string; openFailed: string; openManual: string; ifNotOpened: string; waiting: (min: number) => string; remoteHint: string };
 }
 
 /** Loopback sign-in. Resolves with the token once the browser approved and the code was exchanged. */
@@ -180,7 +195,7 @@ export async function loginLoopback(opts: LoopbackOptions, io: LoginIO): Promise
           io.print(opts.messages.opening);
           io.print(opts.messages.ifNotOpened);
         } else {
-          io.print(opts.messages.openFailed);
+          io.print(opts.noBrowser ? opts.messages.openManual : opts.messages.openFailed);
         }
         io.print(`  ${url.toString()}`);
         io.print('');

@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
-import { b64url, isHeadless, LoginError, loginDevice, loginLoopback } from '../src/login';
+import { b64url, defaultDeviceName, isHeadless, LoginError, loginDevice, loginLoopback } from '../src/login';
 import { M } from '../src/i18n';
 
 const TOKEN = 'mg_sk_' + 'T'.repeat(43);
@@ -154,5 +154,14 @@ describe('headless detection', () => {
     expect(isHeadless({}, 'darwin')).toBe(false);
     expect(isHeadless({ DISPLAY: ':0' }, 'linux')).toBe(false);
     expect(isHeadless({}, 'win32')).toBe(false);
+  });
+});
+
+describe('device name', () => {
+  it('uses the hostname, or the OS and user when the hostname says nothing', () => {
+    expect(defaultDeviceName('half-MacBook-Pro.local', 'darwin', 'half')).toBe('half-MacBook-Pro');
+    expect(defaultDeviceName('(none)', 'linux', 'sandbox')).toBe('Linux (sandbox)');
+    expect(defaultDeviceName('', 'win32', '')).toBe('Windows computer');
+    expect(defaultDeviceName('localhost', 'darwin', 'u')).toBe('Mac (u)');
   });
 });
