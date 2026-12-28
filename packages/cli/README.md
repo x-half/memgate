@@ -1,41 +1,46 @@
 # memgate-cli
 
-Local stdio MCP server that connects desktop AI tools (Claude Desktop, Codex, Cursor, any stdio MCP client) to your [MemGate](https://github.com/x-half/memgate) shared memory. It forwards the five MemGate tools (`memory_brief`, `memory_search`, `memory_read_topic`, `memory_upsert`, `memory_archive`) to your MemGate server's remote `/mcp` endpoint and passes your client's name along, so the console shows which AI wrote each memory.
+Connect the AI tools on your computer to your [MemGate](https://github.com/x-half/memgate) shared memory with one command, and run the local stdio MCP bridge they use.
 
-本地 stdio MCP 服务器：把桌面端 AI 工具接到你的 MemGate 共享记忆。它把 MemGate 的五个工具转发到远程 `/mcp`，并带上客户端名称，控制台会显示每条记忆来自哪个 AI。
+一条命令，把本机的 AI 工具接到你的 MemGate 共享记忆；同时也是它们使用的本地 stdio MCP 桥接。
 
-## Usage · 用法
+## Quick start · 快速开始
 
-Create a token on the **Access tokens** page of your MemGate console (it is shown once), then add:
-
-```json
-{
-  "mcpServers": {
-    "memgate": {
-      "command": "npx",
-      "args": ["-y", "memgate-cli"],
-      "env": {
-        "MEMGATE_TOKEN": "mg_sk_...",
-        "MEMGATE_URL": "https://<your-memgate-host>/mcp"
-      }
-    }
-  }
-}
+```bash
+npx -y memgate-cli setup
 ```
 
-Codex (`~/.codex/config.toml`):
+- Opens your browser; you click **Authorize / 授权** (sign in with GitHub first if needed).
+- Finds Claude Code, Cursor, Codex, Claude Desktop, Windsurf and Gemini CLI and asks before adding MemGate to each (`--yes` accepts all).
+- The token is kept in `~/.config/memgate/credentials.json` (mode 0600; `%APPDATA%\memgate` on Windows). **No client config file contains it**: clients run `npx -y memgate-cli`, which reads the stored sign-in.
+- Over SSH or without a browser it shows an 8-character code to enter at `https://mem.halfxai.com/device` on any device.
 
-```toml
-[mcp_servers.memgate]
-command = "npx"
-args = ["-y", "memgate-cli"]
-env = { MEMGATE_TOKEN = "mg_sk_...", MEMGATE_URL = "https://<your-memgate-host>/mcp" }
-```
+## Commands · 命令
 
-Options: `--token <mg_sk_…>` and `--url <https://…/mcp>` override the environment (prefer the environment: command-line arguments are visible to other local processes). `--check` tests the connection and exits.
+| Command | What it does |
+| --- | --- |
+| `npx -y memgate-cli setup [--yes] [--oauth]` | Sign in if needed, then configure every detected AI tool. `--oauth`: Claude Code / Cursor / Codex get the remote URL and sign in with MemGate's OAuth themselves. |
+| `npx memgate-cli login [--device] [--no-browser]` | Sign in only. Browser + loopback with PKCE by default; `--device` for the device-code flow (automatic over SSH, in CI, or on Linux without a display). |
+| `npx memgate-cli whoami` (`status`) | Account, token name and memory counts. |
+| `npx memgate-cli logout` | Revoke this computer's token on the server and delete the local credentials. |
+| `npx -y memgate-cli` | The stdio MCP bridge (what AI tools start). Uses `MEMGATE_TOKEN` if set, otherwise the stored sign-in. When nobody has signed in, its tools answer with a message telling the user to run `npx memgate-cli login`; a later sign-in is picked up without restarting the AI app. |
+
+Self-hosted instance: add `--url https://your-memgate-host` (or set `MEMGATE_URL`).
+
+## What `setup` writes · 写入内容
+
+- **Claude Code**: `claude mcp add --scope user memgate -- npx -y memgate-cli`
+- **Cursor** `~/.cursor/mcp.json`, **Claude Desktop** `claude_desktop_config.json`, **Windsurf** `~/.codeium/windsurf/mcp_config.json`, **Gemini CLI** `~/.gemini/settings.json`: `"memgate": { "command": "npx", "args": ["-y", "memgate-cli"] }` merged into `mcpServers` (on Windows `cmd /c npx …`)
+- **Codex** `~/.codex/config.toml`: a `[mcp_servers.memgate]` table with `command`, `args` and `startup_timeout_sec = 30`
+
+Each file is backed up (`*.memgate-backup-<time>`) before the first change; unrelated settings are never touched; a file that is not valid JSON is left alone; running `setup` again changes nothing.
+
+## Using a token instead · 使用令牌
+
+Tokens from the console's **Access tokens** page still work: set `MEMGATE_TOKEN` (and `MEMGATE_URL` for a self-hosted server) in the client's config, or pass `--token` (environment preferred: arguments are visible to other local processes). `--check` tests the connection and exits.
 
 - Only `https://` URLs are accepted, except `http://localhost` for development.
-- Logs go to stderr; stdout carries only MCP messages.
+- The bridge logs to stderr; stdout carries only MCP messages.
 - A failed call is retried once only for network errors and expired sessions, never for rate limits or authorization errors.
 
 ## License

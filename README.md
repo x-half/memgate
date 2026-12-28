@@ -94,6 +94,20 @@ npm run deploy
 - 每日定时任务（`17 3 * * *` UTC）清理过期会话、MCP 会话、限流计数、登录状态与过期的 OAuth 数据，并按保留策略修剪审计日志。
 - 本地开发：`cp apps/worker/.dev.vars.example apps/worker/.dev.vars`，然后 `npm run dev`（http://localhost:8787，`/auth/dev` 可免 GitHub 登录）。测试：`npm test`；端到端：`node scripts/e2e.mjs http://localhost:8787`。
 
+### 最快接入：一条命令（本机 AI 工具）
+
+```bash
+npx -y memgate-cli setup
+```
+
+1. 打开浏览器到 `/cli/authorize`，你点「授权」（没登录会先用 GitHub 登录）；终端用 PKCE 回环流程拿到一个普通的 `mg_sk_` 令牌（名为 `CLI · <主机名>`），只保存在 `~/.config/memgate/credentials.json`（0600；Windows 为 `%APPDATA%\memgate`）。
+2. 检测本机的 Claude Code、Cursor、Codex、Claude Desktop、Windsurf、Gemini CLI，逐个询问后写入 `memgate` 服务器（`--yes` 全部同意）。写入的是本地桥接 `npx -y memgate-cli`，它读取上面的凭据，**任何客户端配置文件里都没有令牌**。改动前会备份原文件，其他配置原样保留，重复运行不会改动任何东西。
+3. 按提示重启对应应用即可。
+
+在 SSH 或没有浏览器的机器上会自动改用设备码：终端显示 8 位代码，在任意设备打开 `<PUBLIC_URL>/device` 输入并授权（也可用 `--device` 强制）。其他命令：`npx memgate-cli login`（只登录）、`whoami`（查看账号）、`logout`（在服务器撤销本机令牌并删除凭据）。`--oauth` 让 Claude Code / Cursor / Codex 改用远程地址并由客户端自己走 MemGate 的 OAuth 登录。自托管实例加 `--url https://你的域名`。
+
+能运行命令的 AI（Claude Code、Codex 等）收到「复制给 AI 的提示词」后会直接运行 `npx -y memgate-cli setup --yes`，你只需要在浏览器里点「授权」。
+
 ### 一个令牌，所有 AI 共用
 
 一个 `mg_sk_` 令牌可以同时给 Claude Code、Cursor、Codex 等所有 AI 用；每条记忆仍然记下是**哪个 AI** 写的。只有想按设备分别撤销时才需要多个令牌。控制台「访问令牌」表格会列出每个令牌被哪些 AI 用过。
@@ -107,9 +121,9 @@ npm run deploy
 
 组合规则：只有客户端 → 记客户端名；只有 `agent` → 记 `agent`；两者都有且是同一个产品（忽略大小写与空格、`-`、`_`、`.`、`·` 后相等或互相包含）→ 记 `agent` 的写法（`claude-code` + `Claude Code` → `Claude Code`）；两者不同 → 记 `客户端 · agent`（`mcp-remote · Pickle`）。`unknown`、`client`、`mcp`、`test`、`none`、`null`、空白等占位名一律不算身份。规则之前写入的 `unknown (token …)` 记忆保持原样，控制台显示为「未知来源」。
 
-**复制给 AI 的提示词。** 控制台（新建令牌弹窗、访问令牌页）和首页「接入」都有一键复制的提示词：发给能改自己配置的 AI（Claude Code、Cursor、Codex 等），它会自己添加 MCP 服务器、调用 `memory_brief` 验证并按规则使用；网页聊天 AI（Claude.ai、ChatGPT）则在添加连接器后粘贴规则版。公开说明（不含令牌）在 `<PUBLIC_URL>/agent.md`（纯文本版 `/agent.txt`），所以最短的提示词是：「读取 https://mem.halfxai.com/agent.md，按其中步骤为你自己接入 MemGate；令牌是 mg_sk_…」。同样的使用规则也放在 MCP `initialize` 结果的 `instructions` 里，每个接入的 AI 都会自动收到。
+**复制给 AI 的提示词。** 控制台（新建令牌弹窗、访问令牌页）和首页「接入」都有一键复制的提示词：发给能运行命令或改自己配置的 AI（Claude Code、Cursor、Codex 等），它会运行 `npx -y memgate-cli setup --yes`（不能运行命令时才用令牌手动配置）、调用 `memory_brief` 验证并按规则使用；网页聊天 AI（Claude.ai、ChatGPT）则在添加连接器后粘贴规则版。公开说明（不含令牌）在 `<PUBLIC_URL>/agent.md`（纯文本版 `/agent.txt`），所以最短的提示词是：「读取 https://mem.halfxai.com/agent.md，按其中步骤为你自己接入 MemGate；令牌是 mg_sk_…」。同样的使用规则也放在 MCP `initialize` 结果的 `instructions` 里，每个接入的 AI 都会自动收到。
 
-### 客户端配置
+### 客户端配置（手动，使用令牌）
 
 下文的 `https://memgate.example.workers.dev` 换成你的 `PUBLIC_URL`；`mg_sk_...` 在控制台「访问令牌」页创建（只显示一次）。
 
@@ -287,6 +301,20 @@ Notes:
 - A daily cron (`17 3 * * *` UTC) purges expired console sessions, MCP sessions, rate-limit counters, sign-in states and expired OAuth data, and prunes the audit log per the retention policy.
 - Local development: `cp apps/worker/.dev.vars.example apps/worker/.dev.vars`, then `npm run dev` (http://localhost:8787; `/auth/dev` signs in without GitHub). Tests: `npm test`; end-to-end: `node scripts/e2e.mjs http://localhost:8787`.
 
+### Fastest: one command (local AI tools)
+
+```bash
+npx -y memgate-cli setup
+```
+
+1. Opens your browser at `/cli/authorize`; you click Authorize (signing in with GitHub first if needed). The terminal receives an ordinary `mg_sk_` token named `CLI · <hostname>` through a loopback flow with PKCE and keeps it only in `~/.config/memgate/credentials.json` (mode 0600; `%APPDATA%\memgate` on Windows).
+2. Finds Claude Code, Cursor, Codex, Claude Desktop, Windsurf and Gemini CLI on this computer and, after asking for each (`--yes` accepts all), adds a `memgate` server: the local bridge `npx -y memgate-cli`, which reads the stored credentials, so **no client config file contains the token**. Files are backed up before the first change, other settings are kept, and running it again changes nothing.
+3. Restart the apps it lists.
+
+Over SSH or without a browser it switches to a device code: the terminal shows an 8-character code to enter at `<PUBLIC_URL>/device` on any device (force it with `--device`). Other commands: `npx memgate-cli login` (sign in only), `whoami`, `logout` (revokes this computer's token on the server and deletes the credentials). `--oauth` gives Claude Code / Cursor / Codex the remote URL and lets them sign in with MemGate's OAuth themselves. For a self-hosted instance add `--url https://your-host`.
+
+Agents that can run commands (Claude Code, Codex, …) handed the copy-to-AI prompt simply run `npx -y memgate-cli setup --yes`; all you do is click Authorize in the browser.
+
 ### One token for every AI
 
 One `mg_sk_` token can be shared by Claude Code, Cursor, Codex and every other AI you use; each memory still records **which AI** wrote it. Create more tokens only if you want to revoke devices separately. The console's Tokens table lists the AIs that used each token.
@@ -300,9 +328,9 @@ One `mg_sk_` token can be shared by Claude Code, Cursor, Codex and every other A
 
 Combination rule: client only → the client name; `agent` only → `agent`; both naming the same product (equal or one containing the other, ignoring case, spaces, `-`, `_`, `.`, `·`) → the `agent` spelling (`claude-code` + `Claude Code` → `Claude Code`); different → `client · agent` (`mcp-remote · Pickle`). Placeholders (`unknown`, `client`, `mcp`, `test`, `none`, `null`, blank, …) never count. Memories written before this rule keep their `unknown (token …)` source and show as “Unknown source” in the console.
 
-**A prompt to copy to your AI.** The console (token-created dialog, Tokens page) and the landing page's Connect section have a one-click prompt: paste it into an agent that can edit its own config (Claude Code, Cursor, Codex, …) and it adds the MCP server, verifies with `memory_brief` and follows the rules; for chat AIs (Claude.ai, ChatGPT) a rules-only version goes in after adding the connector. A token-free guide is public at `<PUBLIC_URL>/agent.md` (plain text at `/agent.txt`), so the shortest prompt is “Read https://mem.halfxai.com/agent.md and set yourself up with MemGate; my token is mg_sk_…”. The same rules are in the MCP `initialize` result's `instructions`, so every connected AI receives them.
+**A prompt to copy to your AI.** The console (token-created dialog, Tokens page) and the landing page's Connect section have a one-click prompt: paste it into an agent that can run commands or edit its own config (Claude Code, Cursor, Codex, …) and it runs `npx -y memgate-cli setup --yes` (falling back to a token only if it cannot run commands), verifies with `memory_brief` and follows the rules; for chat AIs (Claude.ai, ChatGPT) a rules-only version goes in after adding the connector. A token-free guide is public at `<PUBLIC_URL>/agent.md` (plain text at `/agent.txt`), so the shortest prompt is “Read https://mem.halfxai.com/agent.md and set yourself up with MemGate; my token is mg_sk_…”. The same rules are in the MCP `initialize` result's `instructions`, so every connected AI receives them.
 
-### Client configuration
+### Client configuration (by hand, with a token)
 
 Replace `https://memgate.example.workers.dev` with your `PUBLIC_URL`; create `mg_sk_...` on the console's Tokens page (shown once).
 
