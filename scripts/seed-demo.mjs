@@ -56,13 +56,24 @@ async function session(tok, clientName) {
   };
 }
 
-const cursorTok = await token('MacBook · Cursor');
-const ccTok = await token('Claude Code');
-const codexTok = await token('Codex CLI');
+// One universal token shared by every AI; each memory still records which AI wrote it.
+const shared = await token('通用令牌');
+await token('备用 · 公司电脑');
 
-const cursor = await session(cursorTok, 'Cursor');
-const claudeCode = await session(ccTok, 'Claude Code');
-const codex = await session(codexTok, 'Codex');
+const cursor = await session(shared, 'Cursor');
+const claudeCode = await session(shared, 'Claude Code');
+const codex = await session(shared, 'Codex');
+// An agent without clientInfo names itself with the agent argument.
+async function agentCall(tok, agent, name, args) {
+  const rr = await fetch(`${BASE}/mcp`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${tok}`, 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: { ...args, agent } } }),
+  });
+  const j = await rr.json();
+  if (j.error || j.result?.isError) throw new Error(JSON.stringify(j));
+  return j.result.structuredContent;
+}
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const memories = [
@@ -93,4 +104,6 @@ await cursor('memory_archive', { id: old.id, reason: '已改用 npm workspaces' 
 // An update to an existing memory.
 await claudeCode('memory_upsert', { id: ids[4], topic: 'project-memgate', title: '中文检索方案', content: 'FTS5 使用 trigram 分词；少于 3 个字的查询走 LIKE（转义 % 和 _，D1 模式最长 50 字节）。自然语言问题再用 CJK 二元组打分兜底。', tags: ['fts5', 'search'] });
 
-console.log(JSON.stringify({ ok: true, login: LOGIN, memories: memories.length + 1 }));
+await agentCall(shared, 'Pickle', 'memory_upsert', { topic: 'work-prefs', title: '日报格式', content: '每天 18:00 前用三行写日报：今天完成、明天计划、需要的帮助。', tags: ['日报'] });
+
+console.log(JSON.stringify({ ok: true, login: LOGIN, memories: memories.length + 2 }));
