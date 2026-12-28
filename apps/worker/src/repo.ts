@@ -493,8 +493,11 @@ export class TokenRepo {
     return r?.n ?? 0;
   }
 
-  /** Creates a bearer token. The plaintext is returned exactly once and never stored. */
-  async create(name: string, now = Date.now()): Promise<{ token: string; row: TokenRow }> {
+  /**
+   * Creates a bearer token. The plaintext is returned exactly once and never stored.
+   * `via` marks tokens minted by a CLI sign-in (audited as cli_login, with the device name).
+   */
+  async create(name: string, now = Date.now(), via?: { kind: 'cli_loopback' | 'cli_device'; device: string; client: string }): Promise<{ token: string; row: TokenRow }> {
     if ((await this.countActive()) >= LIMITS.activeTokensPerUser) {
       throw new RepoError('limit', `At most ${LIMITS.activeTokensPerUser} active tokens per account. Revoke unused tokens first.`);
     }
@@ -508,9 +511,17 @@ export class TokenRepo {
       this.db
         .prepare(
           `INSERT INTO audit_logs (id, user_id, token_id, client_name, action, memory_id, detail, created_at)
-           VALUES (?, ?, 'console', 'console', 'token_create', NULL, ?, ?)`,
+           VALUES (?, ?, ?, ?, ?, NULL, ?, ?)`,
         )
-        .bind(newId('aud'), this.userId, JSON.stringify({ token_id: id, name, kind: 'bearer' }), now),
+        .bind(
+          newId('aud'),
+          this.userId,
+          via ? id : 'console',
+          via ? via.client : 'console',
+          via ? 'cli_login' : 'token_create',
+          JSON.stringify(via ? { token_id: id, name, kind: 'bearer', via: via.kind, device: via.device } : { token_id: id, name, kind: 'bearer' }),
+          now,
+        ),
       this.pruneStatement(),
     ]);
     return { token, row: (await this.get(id))! };
@@ -593,10 +604,24 @@ export class TokenRepo {
     return stale;
   }
 
-  async revoke(id: string, now = Date.now()): Promise<TokenRow | null> {
+  /** `bySelf` = the credential revoked itself (memgate-cli logout), audited as cli_logout. */
+  async revoke(id: string, now = Date.now(), bySelf?: { client: string }): Promise<TokenRow | null> {
     const row = await this.get(id);
     if (!row) return null;
     if (row.revoked_at) return row;
+    if (bySelf) {
+      await this.db.batch([
+        this.db.prepare(`UPDATE agent_tokens SET revoked_at = ? WHERE id = ? AND user_id = ? AND revoked_at IS NULL`).bind(now, id, this.userId),
+        this.db.prepare(`DELETE FROM mcp_sessions WHERE token_id = ? AND user_id = ?`).bind(id, this.userId),
+        this.db
+          .prepare(
+            `INSERT INTO audit_logs (id, user_id, token_id, client_name, action, memory_id, detail, created_at)
+             VALUES (?, ?, ?, ?, 'cli_logout', NULL, ?, ?)`,
+          )
+          .bind(newId('aud'), this.userId, id, bySelf.client, JSON.stringify({ token_id: id, name: row.name, kind: row.kind }), now),
+      ]);
+      return this.get(id);
+    }
     await this.db.batch([
       this.db.prepare(`UPDATE agent_tokens SET revoked_at = ? WHERE id = ? AND user_id = ? AND revoked_at IS NULL`).bind(now, id, this.userId),
       this.db.prepare(`DELETE FROM mcp_sessions WHERE token_id = ? AND user_id = ?`).bind(id, this.userId),
@@ -816,6 +841,8 @@ export class UserRepo {
     await this.db.batch([
       b(`UPDATE agent_tokens SET revoked_at = COALESCE(revoked_at, ?2) WHERE user_id = ?1`, now),
       b(`DELETE FROM mcp_sessions WHERE user_id = ?`),
+      // Approved but unredeemed CLI sign-ins must not mint a token for an account being deleted.
+      b(`DELETE FROM cli_auth WHERE user_id = ?`),
     ]);
     for (;;) {
       const [, del] = await this.db.batch([
@@ -837,6 +864,7 @@ export class UserRepo {
       b(`DELETE FROM mcp_sessions WHERE user_id = ?`),
       b(`DELETE FROM agent_tokens WHERE user_id = ?`),
       b(`DELETE FROM sessions WHERE user_id = ?`),
+      b(`DELETE FROM cli_auth WHERE user_id = ?`),
       b(`DELETE FROM users WHERE id = ?`),
       b(`DELETE FROM user_usage WHERE user_id = ?`),
       b(`DELETE FROM rate_limits WHERE key LIKE '%' || ? || '%'`),
@@ -916,6 +944,7 @@ export async function cleanupExpired(db: D1Database, now = Date.now()) {
     db.prepare(`DELETE FROM mcp_sessions WHERE last_seen_at < ?`).bind(now - LIMITS.mcpSessionIdleMs),
     db.prepare(`DELETE FROM rate_limits WHERE window_start < ?`).bind(now - 86_400_000 * 2),
     db.prepare(`DELETE FROM login_states WHERE created_at < ?`).bind(now - LOGIN_STATE_TTL_MS),
+    db.prepare(`DELETE FROM cli_auth WHERE expires_at < ?`).bind(now),
   ]);
   await pruneAudit(db, now);
 }

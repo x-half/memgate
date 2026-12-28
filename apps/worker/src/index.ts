@@ -4,6 +4,7 @@
  *   /authorize /token /register /.well-known/*   OAuth 2.1 (workers-oauth-provider)
  *   /auth/*                  console sign-in (GitHub OAuth; dev login only on localhost)
  *   /api/*                   console REST API (read-only memories + account management)
+ *   /cli/*, /device          memgate-cli sign-in (loopback PKCE + device code), whoami, logout
  *   everything else          the console SPA (Workers static assets)
  */
 import { AuthorizationError, CimdFetchError, OAuthError, OAuthProvider } from '@cloudflare/workers-oauth-provider';
@@ -12,6 +13,7 @@ import { getCookie } from 'hono/cookie';
 import { agentGuide } from './agentGuide';
 import { authRoutes } from './auth/routes';
 import { loadSession, type AppEnv } from './auth/session';
+import { cliRoutes } from './cli/routes';
 import { api } from './console/api';
 import { pickLang, renderConsent, renderConsentError } from './console/consent';
 import type { AuthProps, Env } from './env';
@@ -27,6 +29,7 @@ const app = new Hono<AppEnv>();
 
 app.route('/auth', authRoutes);
 app.route('/api', api);
+app.route('/', cliRoutes);
 
 app.get('/healthz', (c) => c.json({ ok: true }));
 

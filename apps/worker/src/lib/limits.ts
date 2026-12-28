@@ -44,6 +44,19 @@ export const LIMITS = {
   consoleWritesPerMinute: 30,
   sessionTtlMs: 30 * 24 * 3600 * 1000,
   mcpSessionIdleMs: 7 * 24 * 3600 * 1000,
+  /** memgate-cli login: loopback one-time code lifetime (single use, PKCE-bound). */
+  cliCodeTtlMs: 5 * 60 * 1000,
+  /** memgate-cli login --device: device/user code lifetime and minimum polling interval. */
+  deviceCodeTtlMs: 10 * 60 * 1000,
+  devicePollIntervalS: 5,
+  /** Unauthenticated device-code requests per client IP per hour. */
+  deviceCodesPerHourPerIp: 20,
+  /** Code exchanges / device polls per client IP per minute. */
+  cliExchangesPerMinutePerIp: 60,
+  /** CLI approvals (loopback 授权 clicks and device approvals) per user per 10 minutes. */
+  cliApprovalsPer10Min: 10,
+  /** Typed user-code lookups per user per 10 minutes (brute-force guard on /device). */
+  deviceLookupsPer10Min: 20,
   /** An OAuth row younger than this is never reconciled: KV grant listings are eventually consistent. */
   oauthReconcileGraceMs: 120 * 1000,
 } as const;

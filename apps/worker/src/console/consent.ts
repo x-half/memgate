@@ -113,13 +113,13 @@ button:focus-visible,a:focus-visible{outline:2px solid #1C1B19;outline-offset:2p
 `;
 
 /** Two-segment language control, same look as the console's; the other language is a link. */
-function langToggle(lang: Lang, otherHref: string, label: string) {
+export function langToggle(lang: Lang, otherHref: string, label: string) {
   const seg = (l: Lang, text: string) =>
     l === lang ? `<a aria-current="true" lang="${l === 'zh' ? 'zh-CN' : 'en'}">${text}</a>` : `<a href="${escapeHtml(otherHref)}" lang="${l === 'zh' ? 'zh-CN' : 'en'}">${text}</a>`;
   return `<nav class="seg" aria-label="${label}">${seg('zh', '中')}${seg('en', 'EN')}</nav>`;
 }
 
-function shell(lang: Lang, title: string, body: string, nonce: string, langHref: string) {
+export function shell(lang: Lang, title: string, body: string, nonce: string, langHref: string, extraCss = '') {
   const t = T[lang];
   return `<!doctype html>
 <html lang="${lang === 'zh' ? 'zh-CN' : 'en'}">
@@ -129,7 +129,7 @@ function shell(lang: Lang, title: string, body: string, nonce: string, langHref:
 <meta name="robots" content="noindex">
 <title>${title}</title>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<style nonce="${nonce}">${STYLE}</style>
+<style nonce="${nonce}">${STYLE}${extraCss}</style>
 </head>
 <body>
 <header><a class="brand" href="/">${LOGO_SVG}<span>MemGate</span></a>${langToggle(lang, langHref, t.lang)}</header>
