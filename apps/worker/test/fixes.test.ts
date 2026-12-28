@@ -371,6 +371,10 @@ describe('M3 / L1 / L12: search', () => {
     const t = (await callTool('memory_upsert', { topic: 'nf', title: 'ＡＰＩ 版本', content: '使用 ＶＥＲＳＩＯＮ２ 接口' }, repo, actor)) as unknown as { structuredContent: { id: string } };
     const m = await repo.get(t.structuredContent.id);
     expect(m!.title).toBe('API 版本');
+    expect(m!.content).toBe('使用 VERSION2 接口');
+    // Chinese punctuation is kept as written.
+    const p = (await callTool('memory_upsert', { topic: 'nf', title: '标点', content: '短句；少形容词，（例子）：好。' }, repo, actor)) as unknown as { structuredContent: { id: string } };
+    expect((await repo.get(p.structuredContent.id))!.content).toBe('短句；少形容词，（例子）：好。');
     expect((await repo.search('VERSION2', { limit: 5 })).memories).toHaveLength(1);
   });
 });

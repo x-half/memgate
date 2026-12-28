@@ -8,10 +8,11 @@ const CONTROL = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/;
 
 const noControl = (s: string) => !CONTROL.test(s);
 /**
- * Stored text is NFKC-normalized (full-width ＡＢＣ１２３ → ABC123) so that it matches queries,
- * which are normalized the same way, and so the sensitive-data filter sees what is stored.
+ * Full-width letters and digits (ＡＢＣ１２３) are folded to ASCII on write so they match queries,
+ * which are NFKC-normalized. Only alphanumerics are folded: Chinese full-width punctuation
+ * (，。；：（）) is part of the text and is kept as written.
  */
-const nfkc = (s: string) => s.normalize('NFKC');
+const foldWidth = (s: string) => s.replace(/[\uFF10-\uFF19\uFF21-\uFF3A\uFF41-\uFF5A]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0));
 /** Length in Unicode code points, so a Chinese character counts as one. */
 const len = (s: string) => [...s].length;
 
@@ -41,19 +42,19 @@ export const upsertInput = z
       .min(1, 'title is required')
       .refine((s) => len(s) <= LIMITS.titleMax, `title must be at most ${LIMITS.titleMax} characters`)
       .refine((s) => noControl(s) && !/[\n\r]/.test(s), 'title must be a single line without control characters')
-      .transform(nfkc),
+      .transform(foldWidth),
     content: z
       .string()
       .trim()
       .min(1, 'content is required')
       .refine((s) => len(s) <= LIMITS.contentMax, `content must be at most ${LIMITS.contentMax} characters; split it into several memories`)
       .refine(noControl, 'content cannot contain control characters')
-      .transform(nfkc),
+      .transform(foldWidth),
     tags: z
       .array(tagSchema)
       .max(LIMITS.tagsMax, `at most ${LIMITS.tagsMax} tags`)
       .default([])
-      .transform((tags) => [...new Set(tags.map(nfkc))]),
+      .transform((tags) => [...new Set(tags.map(foldWidth))]),
     session_id: z
       .string()
       .trim()
