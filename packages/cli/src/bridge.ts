@@ -1,5 +1,5 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+import { StreamableHTTPClientTransport, StreamableHTTPError } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
 import { CallToolRequestSchema, ErrorCode, ListToolsRequestSchema, McpError } from '@modelcontextprotocol/sdk/types.js';
@@ -27,6 +27,18 @@ function describe(e: unknown): string {
   if (/401|unauthorized|invalid_token/i.test(msg)) return 'MemGate rejected the token (revoked or invalid). Create a new token in the MemGate console.';
   if (/fetch failed|ENOTFOUND|ECONNREFUSED|ETIMEDOUT|network/i.test(msg)) return `Cannot reach MemGate (${msg}). Check your network and MEMGATE_URL.`;
   return msg;
+}
+
+/**
+ * Whether a failed call is worth one reconnect + retry: network failures, a closed connection or
+ * timeout, and HTTP 404 (session expired). Never HTTP 4xx answers such as 429 rate limits, 400 or
+ * 401: repeating those only repeats the refusal (and a 429 would count against the limit again).
+ */
+export function shouldRetry(e: unknown): boolean {
+  if (e instanceof StreamableHTTPError) return e.code === 404;
+  if (e instanceof McpError) return e.code === ErrorCode.ConnectionClosed || e.code === ErrorCode.RequestTimeout;
+  const msg = e instanceof Error ? `${e.name} ${e.message} ${String((e as { cause?: unknown }).cause ?? '')}` : String(e);
+  return /fetch failed|ECONNRESET|ECONNREFUSED|ETIMEDOUT|EPIPE|ENOTFOUND|socket hang up|network|terminated/i.test(msg) && !/\b(4\d\d)\b/.test(msg);
 }
 
 /**
@@ -61,7 +73,7 @@ export function createBridge(config: CliConfig) {
     try {
       return await fn(await getRemote());
     } catch (first) {
-      if (first instanceof McpError && first.code !== ErrorCode.ConnectionClosed && first.code !== ErrorCode.RequestTimeout) throw first;
+      if (!shouldRetry(first)) throw first;
       log('retrying after error:', describe(first));
       const stale = remote;
       remote = null;
