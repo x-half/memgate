@@ -18,7 +18,7 @@
 - **只读控制台**（React + Vite，中英双语）：浏览/搜索/导出（JSON、Markdown）记忆，删除单条记忆，管理令牌与 OAuth 授权，查看只增不改的审计日志，注销账号。
 - **审计**：每次写入、归档、删除、令牌与授权变更都记录来源令牌与客户端名；审计表由数据库触发器保证只增不改。
 - **租户隔离**：所有查询都在仓储层绑定 `user_id`；令牌只存 SHA-256 哈希。
-- **限流**：按令牌的读写频率、按 IP 的登录与客户端注册、控制台写操作。
+- **限流与配额**：按令牌与按账号的读写频率、每日写入配额、存储与条数上限、按 IP（IPv6 按 /64）的登录与客户端注册、控制台写操作（见下文「配额与容量」）。
 
 ### 架构
 
@@ -91,7 +91,7 @@ npm run deploy
 注意：
 
 - **生产环境绝不要设置 `DEV_LOGIN`。** 即使误设，开发登录也只在 `PUBLIC_URL` 为 localhost 时生效。
-- 每日定时任务（`17 3 * * *` UTC）清理过期会话、MCP 会话、限流计数与过期的 OAuth 数据。
+- 每日定时任务（`17 3 * * *` UTC）清理过期会话、MCP 会话、限流计数、登录状态与过期的 OAuth 数据，并按保留策略修剪审计日志。
 - 本地开发：`cp apps/worker/.dev.vars.example apps/worker/.dev.vars`，然后 `npm run dev`（http://localhost:8787，`/auth/dev` 可免 GitHub 登录）。测试：`npm test`；端到端：`node scripts/e2e.mjs http://localhost:8787`。
 
 ### 客户端配置
@@ -127,7 +127,7 @@ args = ["-y", "memgate-cli"]
 env = { MEMGATE_TOKEN = "mg_sk_...", MEMGATE_URL = "https://memgate.example.workers.dev/mcp" }
 ```
 
-**Claude.ai 自定义连接器**：Settings → Connectors → Add custom connector，填入 `https://memgate.example.workers.dev/mcp`，按提示登录 MemGate 并在同意页点「允许访问」。授权会出现在控制台「访问令牌」列表中，可随时吊销。
+**Claude.ai 自定义连接器**：Settings → Connectors → Add custom connector，填入 `https://memgate.example.workers.dev/mcp`，按提示登录 MemGate 并在同意页点「允许访问」。授权会出现在控制台「访问令牌」列表中，可随时撤销。
 
 **ChatGPT 连接器**：在 ChatGPT 的连接器 / 开发者模式设置中新建连接器，MCP 服务器地址填 `https://memgate.example.workers.dev/mcp`，认证方式选 OAuth，随后同样完成登录与授权。（具体菜单名称随 ChatGPT 版本变化。）
 
@@ -150,6 +150,38 @@ env = { MEMGATE_TOKEN = "mg_sk_...", MEMGATE_URL = "https://memgate.example.work
 
 `npx memgate-cli --check` 可测试连接。memgate-cli 尚未发布到 npm 时，可先 `npm run build -w packages/cli`，然后把 `command` 改为 `node`，`args` 改为 `["/绝对路径/memgate/packages/cli/dist/index.js"]`。
 
+### 配额与容量
+
+为了让一个账号无法拖垮共享的免费 D1，服务端强制以下上限（`apps/worker/src/lib/limits.ts`）：
+
+| 项目 | 上限 |
+|---|---|
+| 记忆总数（含已归档） / 有效记忆 | 5,000 / 2,000 |
+| 记忆存储（标题 + 内容 + 标签） | 每账号 10 MB |
+| 写入频率 | 每令牌 60 次/分钟，每账号 120 次/分钟（跨令牌），每账号 2,000 次/天 |
+| 读取频率 | 每令牌 600 次/分钟 |
+| 有效令牌 + 网页授权 | 25 个（已撤销的最多保留 60 行，更早的自动清理） |
+| MCP 会话 | 同一令牌 + 客户端复用会话；每令牌最多 20 个；`initialize` 每令牌 30 次/分钟 |
+| 审计日志 | 保留 180 天，每账号最多 50,000 条（每日定时清理最旧的） |
+
+每分钟限流用 Workers Rate Limiting 绑定（`wrangler.jsonc` 的 `ratelimits`，不消耗 D1 写入，按 Cloudflare 机房近似计数）；每日写入配额与总量上限在 D1 中严格计数。
+
+**容量估算（免费套餐）。** D1 免费额度为每天 10 万行写入、500 万行读取。一次读工具调用约 0–1 行写入，一次写入调用约 5–8 行写入（记忆行、FTS 索引、审计、用量计数、每日配额），因此整个平台每天大约能承受 1.2–2 万次写入调用，读调用远多于此。超出后 D1 会拒绝写入直到次日重置；用户多了请升级到 Workers 付费套餐。
+
+### 备份
+
+```bash
+node scripts/backup.mjs --out backups/$(date +%F)
+```
+
+会生成：`memgate.sqlite3.sql`（`wrangler d1 export --compatibility sqlite3_cli_only` 的完整转储，含 FTS5 虚拟表，可还原到本地 SQLite ≥ 3.50 文件，D1 无法直接导入）、`json/<表>.json`（基础表逐行导出）和 `restore.sql`（可导入 D1 的 INSERT 语句）。还原到新的 D1：先 `npx wrangler d1 migrations apply <db> --remote`，再 `npx wrangler d1 execute <db> --remote --file backups/…/restore.sql`；触发器会在插入时重建全文索引与用量计数。OAuth 授权存在 KV 中，不在备份范围内，还原后网页端 AI 重新授权即可。备份含明文记忆，请像数据库本身一样妥善保管。
+
+D1 自带 Time Travel（可回到过去 30 天内的任意时间点），这是备份之外的第二道保险。
+
+### 没有配置 GitHub 登录时
+
+控制台登录依赖 GitHub OAuth App（`GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET`）。没有配置时，站点会如实说明「暂未开放登录」，首页按钮指向本自托管指南；`/mcp` 与 OAuth 元数据照常工作，但没人能签发令牌或完成授权。设置两个密钥后无需重新部署代码，GitHub 登录立即可用。
+
 ### 安全模型（坦诚说明）
 
 - **明文存储。** 记忆以明文存放在 D1 中，以便全文检索。没有端到端加密。
@@ -157,7 +189,8 @@ env = { MEMGATE_TOKEN = "mg_sk_...", MEMGATE_URL = "https://memgate.example.work
 - **客户端名称是自报的。** 审计日志与记忆上的「来自 Claude Code」等来源来自 MCP `clientInfo`（OAuth 客户端则来自其自行注册的名称），MemGate 无法验证。能够追溯的是**令牌**：每条写入都绑定到具体的令牌或 OAuth 授权。
 - **「只有 AI 能写」是产品规则，不是密码学保证。** 控制台没有任何新建或编辑记忆的 API；写入只能经过 MCP 工具，并受校验、敏感信息拦截与审计约束。但任何持有令牌的人（包括你自己）都可以直接调用 MCP 工具写入。
 - **敏感信息拦截是尽力而为。** 基于模式匹配的过滤器能挡住常见的密钥、令牌与证件号，但不可能识别所有敏感内容。不要让 AI 保存秘密。
-- 令牌只存 SHA-256 哈希；吊销立即生效（每个 MCP 请求都会回查 D1）。OAuth 授权在 KV 中由 `workers-oauth-provider` 管理；控制台吊销、重新授权或授权码重放后失效的授权，会在 D1 中同步标记为已吊销。
+- **删除是真删除，但备份会保留一段时间。** 在控制台删除记忆或注销账号会立即从数据库移除对应行；D1 Time Travel 的时间点恢复数据会在最多 30 天后自然过期。
+- 令牌只存 SHA-256 哈希；撤销立即生效（每个 MCP 请求都会回查 D1）。OAuth 授权在 KV 中由 `workers-oauth-provider` 管理；控制台撤销、重新授权或授权码重放后失效的授权，会在 D1 中同步标记为已撤销。
 - 控制台：`__Host-` 会话 Cookie、CSRF 令牌 + Origin 校验、严格 CSP、`frame-ancestors 'none'`。
 
 ### 许可
@@ -180,7 +213,7 @@ env = { MEMGATE_TOKEN = "mg_sk_...", MEMGATE_URL = "https://memgate.example.work
 - **Read-only console** (React + Vite, Chinese/English): browse, search and export (JSON, Markdown) memories, delete a memory, manage tokens and OAuth grants, read the append-only audit log, delete the account.
 - **Audit**: every write, archive, deletion and token/grant change records the token and client name; database triggers keep the audit table append-only.
 - **Tenant isolation**: every query binds `user_id` in the repository layer; tokens are stored as SHA-256 hashes only.
-- **Rate limits** per token (reads/writes), per IP (sign-in, client registration), and for console writes.
+- **Rate limits and quotas** per token and per account, a daily write quota, storage and count ceilings, per IP (IPv6 by /64) for sign-in and client registration, and for console writes (see Quotas and capacity).
 
 ### Architecture
 
@@ -237,7 +270,7 @@ npm run deploy
 Notes:
 
 - **Never set `DEV_LOGIN` in production.** Even if set, dev login only works when `PUBLIC_URL` is localhost.
-- A daily cron (`17 3 * * *` UTC) purges expired console sessions, MCP sessions, rate-limit counters and expired OAuth data.
+- A daily cron (`17 3 * * *` UTC) purges expired console sessions, MCP sessions, rate-limit counters, sign-in states and expired OAuth data, and prunes the audit log per the retention policy.
 - Local development: `cp apps/worker/.dev.vars.example apps/worker/.dev.vars`, then `npm run dev` (http://localhost:8787; `/auth/dev` signs in without GitHub). Tests: `npm test`; end-to-end: `node scripts/e2e.mjs http://localhost:8787`.
 
 ### Client configuration
@@ -296,6 +329,38 @@ env = { MEMGATE_TOKEN = "mg_sk_...", MEMGATE_URL = "https://memgate.example.work
 
 `npx memgate-cli --check` tests the connection. Until memgate-cli is published to npm, run `npm run build -w packages/cli` and use `"command": "node"` with `"args": ["/absolute/path/memgate/packages/cli/dist/index.js"]`.
 
+### Quotas and capacity
+
+So that one account cannot exhaust a shared free D1 database, the server enforces (`apps/worker/src/lib/limits.ts`):
+
+| What | Limit |
+|---|---|
+| Memories stored (archived included) / active | 5,000 / 2,000 |
+| Memory storage (title + content + tags) | 10 MB per account |
+| Writes | 60/min per token, 120/min per account across tokens, 2,000/day per account |
+| Reads | 600/min per token |
+| Active tokens + web authorizations | 25 (revoked rows beyond 60 are pruned, oldest first) |
+| MCP sessions | reused per token + client; at most 20 per token; `initialize` 30/min per token |
+| Audit log | kept 180 days, at most 50,000 entries per account (oldest pruned daily) |
+
+Per-minute limits use the Workers Rate Limiting binding (`ratelimits` in `wrangler.jsonc`: no D1 writes, approximate, counted per Cloudflare location). The daily write quota and the totals are counted exactly in D1.
+
+**Capacity on the free plan.** D1 Free allows 100k rows written and 5M rows read per day. A read tool call costs about 0–1 row written; a write call about 5–8 (memory row, FTS index, audit row, usage counters, daily quota). The whole deployment therefore handles roughly 12–20k write calls a day, and far more reads. Past that, D1 refuses writes until the daily reset; move to the Workers Paid plan when you have more users.
+
+### Backups
+
+```bash
+node scripts/backup.mjs --out backups/$(date +%F)
+```
+
+This writes `memgate.sqlite3.sql` (a full `wrangler d1 export --compatibility sqlite3_cli_only` dump including the FTS5 virtual table; restores into a local SQLite ≥ 3.50 file, D1 cannot import it), `json/<table>.json` (every row of each base table) and `restore.sql` (D1-compatible INSERTs). To restore into a fresh D1 database: `npx wrangler d1 migrations apply <db> --remote`, then `npx wrangler d1 execute <db> --remote --file backups/…/restore.sql`; triggers rebuild the full-text index and usage counters as rows go in. OAuth grants live in KV and are not backed up; web AIs simply authorize again. Backups contain plaintext memories: store them like the database itself.
+
+D1 Time Travel (restore to any point in the last 30 days) is a second safety net on top of this.
+
+### When GitHub sign-in is not configured
+
+Console sign-in needs a GitHub OAuth App (`GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET`). Without it the site says plainly that sign-in is not open, and the landing page points to this self-hosting guide; `/mcp` and the OAuth metadata keep working, but nobody can create tokens or approve authorizations. Setting the two secrets enables GitHub sign-in immediately, with no code change.
+
 ### Security model (the honest version)
 
 - **Plaintext storage.** Memories are stored in plaintext in D1 so they can be full-text searched. There is no end-to-end encryption.
@@ -303,6 +368,7 @@ env = { MEMGATE_TOKEN = "mg_sk_...", MEMGATE_URL = "https://memgate.example.work
 - **Client names are self-reported.** The "from Claude Code" labels in the audit log and on memories come from MCP `clientInfo` (or, for OAuth clients, the name the client registered itself). MemGate cannot verify them. What *is* traceable is the **token**: every write is bound to a specific token or OAuth grant.
 - **"Only AI writes" is a product rule, not a cryptographic guarantee.** The console has no API that creates or edits memories; writes only go through the MCP tools, with validation, the secret filter and auditing. But anyone holding a token (including you) can call those tools directly.
 - **The secret filter is best effort.** Pattern matching catches common keys, tokens and ID numbers, but cannot recognise every sensitive thing. Don't ask an AI to store secrets.
+- **Deletion is real, backups age out.** Deleting a memory or your account removes the rows immediately; D1 Time Travel restore points that still contain them expire within 30 days.
 - Tokens are stored as SHA-256 hashes; revocation is immediate (every MCP request re-checks D1). OAuth grants live in KV, managed by `workers-oauth-provider`; grants that end through console revocation, re-authorization or authorization-code replay are reconciled to revoked in D1, and a revoked row can never mint tokens again.
 - Console: `__Host-` session cookie, CSRF token plus Origin check, strict CSP, `frame-ancestors 'none'`.
 
