@@ -29,7 +29,7 @@ describe('package contents (review M6)', () => {
     const root = join(dirname(fileURLToPath(import.meta.url)), '..');
     const out = execFileSync('npm', ['pack', '--dry-run', '--json', '--ignore-scripts'], { cwd: root, encoding: 'utf8' });
     const files = (JSON.parse(out) as { files: { path: string }[] }[])[0]!.files.map((f) => f.path);
-    expect(files).toEqual(expect.arrayContaining(['README.md', 'LICENSE', 'package.json', 'dist/index.js', 'dist/bridge.js', 'dist/config.js']));
+    expect(files).toEqual(expect.arrayContaining(['README.md', 'LICENSE', 'package.json', 'dist/index.js', 'dist/bridge.js', 'dist/config.js', 'dist/login.js', 'dist/setup.js', 'dist/credentials.js', 'dist/commands.js']));
     expect(files.some((f) => f.startsWith('src/') || f.startsWith('test/'))).toBe(false);
   });
 });
