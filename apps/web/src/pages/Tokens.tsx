@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { Fragment, useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Icon } from '../components/Icon';
 import { ConfirmDialog, ConnectGuide, CopyButton, Modal, Spinner, UrlRow, useToast } from '../components/ui';
 import { formatDate, relativeTime, useI18n } from '../i18n';
@@ -158,10 +158,10 @@ export function Tokens() {
                       ]
                         .filter(Boolean)
                         .map((el, i) => (
-                          <span key={i}>
+                          <Fragment key={i}>
                             {i > 0 && <span aria-hidden="true"> · </span>}
-                            {el}
-                          </span>
+                            <span className="whitespace-nowrap">{el}</span>
+                          </Fragment>
                         ))}
                     </p>
                   </div>

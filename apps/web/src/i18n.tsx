@@ -199,7 +199,7 @@ const en: Dict = {
     eyebrow: 'Open source · Built on Cloudflare',
     title1: 'One memory',
     title2: 'Every AI you use',
-    sub: 'Claude, ChatGPT, Cursor and Codex share one long-term memory over MCP.|Open source, free, and always yours to view, search and export.',
+    sub: 'Claude, ChatGPT, Cursor and Codex share one memory over MCP.|Open source, free, and always yours to view, search and export.',
     cta: 'Get started free',
     secondary: 'View source',
     selfHost: 'Self-host',
