@@ -25,3 +25,7 @@
 - 2026-12-28 23:17 Migration 0003 applied to remote D1 (usage backfilled, FTS rebuilt, 10 triggers). Deployed (etag 020556f9…, + 4 ratelimit bindings, secrets kept). Waiting 60 s, then prod e2e.
 - 2026-12-28 23:23 Prod e2e 20/20 (temp user). Prod screenshots zh+en 1440/390 in work/shots/prod2 reviewed; fixed token meta wrapping + EN hero orphan, redeployed. Deleted all 4 test users (2 leftovers from the first run + 2 of mine) through DELETE /api/account: 0 rows left in every table, 0 KV grants. Next: secret scan + push.
 - 2026-12-28 23:24 Secret scan clean; pushed to origin main. Owner action left: create the GitHub OAuth App + set GITHUB_CLIENT_ID/SECRET to open sign-in. ALL DONE
+- 2026-12-28 23:32 Redesign v3 (remove AI look) START: loading design rules + reference frames, researching.
+- 2026-12-28 23:34 Design direction written (spec/design-direction.md): paper/ink neutrals + vermilion accent #C23B1E, IBM Plex Sans/Mono, radius 4/6/8/10/12, Lucide 1.75. Implementing.
+- 2026-12-28 23:48 Implemented v3 across landing/login/console/tokens/audit/consent/404 + new favicon/apple-touch/og. Local screenshot pass 1 reviewed; fixes applied. Running tests.
+- 2026-12-28 23:53 v3 committed (4 commits); tests: worker 153/153, CLI 9/9, typecheck clean; local e2e 20/20; local screenshots reviewed (work/shots/v3/local). Secret scan clean. Pushing + deploying.
