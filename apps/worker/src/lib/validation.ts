@@ -7,6 +7,11 @@ export const MEMORY_ID_RE = /^mem_[0-9A-Za-z]{22}$/;
 const CONTROL = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/;
 
 const noControl = (s: string) => !CONTROL.test(s);
+/**
+ * Stored text is NFKC-normalized (full-width ＡＢＣ１２３ → ABC123) so that it matches queries,
+ * which are normalized the same way, and so the sensitive-data filter sees what is stored.
+ */
+const nfkc = (s: string) => s.normalize('NFKC');
 /** Length in Unicode code points, so a Chinese character counts as one. */
 const len = (s: string) => [...s].length;
 
@@ -35,18 +40,20 @@ export const upsertInput = z
       .trim()
       .min(1, 'title is required')
       .refine((s) => len(s) <= LIMITS.titleMax, `title must be at most ${LIMITS.titleMax} characters`)
-      .refine((s) => noControl(s) && !/[\n\r]/.test(s), 'title must be a single line without control characters'),
+      .refine((s) => noControl(s) && !/[\n\r]/.test(s), 'title must be a single line without control characters')
+      .transform(nfkc),
     content: z
       .string()
       .trim()
       .min(1, 'content is required')
       .refine((s) => len(s) <= LIMITS.contentMax, `content must be at most ${LIMITS.contentMax} characters; split it into several memories`)
-      .refine(noControl, 'content cannot contain control characters'),
+      .refine(noControl, 'content cannot contain control characters')
+      .transform(nfkc),
     tags: z
       .array(tagSchema)
       .max(LIMITS.tagsMax, `at most ${LIMITS.tagsMax} tags`)
       .default([])
-      .transform((tags) => [...new Set(tags)]),
+      .transform((tags) => [...new Set(tags.map(nfkc))]),
     session_id: z
       .string()
       .trim()
@@ -62,7 +69,8 @@ export const searchInput = z
       .string()
       .trim()
       .min(1, 'query is required')
-      .refine((s) => len(s) <= LIMITS.queryMax, `query must be at most ${LIMITS.queryMax} characters`),
+      .refine((s) => len(s) <= LIMITS.queryMax, `query must be at most ${LIMITS.queryMax} characters`)
+      .refine((s) => noControl(s), 'query cannot contain control characters'),
     topic: topicSchema.optional(),
     limit: z.number().int().min(1).max(LIMITS.searchMax, `limit must be between 1 and ${LIMITS.searchMax}`).default(LIMITS.searchDefault),
   })

@@ -46,8 +46,17 @@ const RULES: Rule[] = [
 ];
 
 /** Returns every rule that matched; empty array means the text is clean. */
+/**
+ * NFKC folds full-width digits/letters/spaces (４１１１ → 4111, U+3000 → space); invisible
+ * format characters (zero-width space/joiners, word joiner, BOM, soft hyphen) are removed so
+ * they cannot be used to split a secret.
+ */
+export function normalizeForScan(text: string): string {
+  return text.normalize('NFKC').replace(/[\u00AD\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF]/g, '');
+}
+
 export function scanSensitive(...texts: (string | undefined | null)[]): SensitiveHit[] {
-  const joined = texts.filter((t): t is string => typeof t === 'string' && t.length > 0).join('\n');
+  const joined = normalizeForScan(texts.filter((t): t is string => typeof t === 'string' && t.length > 0).join('\n'));
   if (!joined) return [];
   return RULES.filter((r) => r.test(joined)).map(({ kind, label }) => ({ kind, label }));
 }
@@ -66,17 +75,49 @@ export function sensitiveMessage(hits: SensitiveHit[]): string {
 
 const PLACEHOLDER = /^(?:\[?redacted\]?|<redacted>|\*+|x{3,}|\.{3,}|…|<[^>]*>|\{[^}]*\}|\$\{?[A-Z_]+\}?|null|none|n\/a|tbd|todo|changeme)$/i;
 
+const CJK = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
+/** "managed-by-bitwarden", "see vault", "stored_in_env": lowercase words joined by - _ or space. */
+const WORD_PHRASE = /^[a-z]+(?:[-_ ][a-z]+)+$/;
+
+function charClasses(v: string): number {
+  return [/[a-z]/, /[A-Z]/, /[0-9]/, /[^A-Za-z0-9]/].filter((r) => r.test(v)).length;
+}
+
+/** After an explicit separator (":" "=" "："): anything that is not a placeholder, a description or a word phrase. */
+function valueAfterStrongSeparator(v: string): boolean {
+  if (v.length < 4 || PLACEHOLDER.test(v) || CJK.test(v) || WORD_PHRASE.test(v)) return false;
+  return true;
+}
+
 /**
- * key: value pairs where the key names a secret. Requires a separator directly after the key
- * so phrases like "密码管理器: 1Password" or "password manager: Bitwarden" are not flagged.
+ * After a weak separator ("is", "是", "为" or just a space): only values that look like a
+ * secret: no CJK, at least 6 characters, at least two character classes, not a word phrase.
+ * "密码是用户自己设置的" and "口令为本周例会" are descriptions, "password is Hunter2Secret" is not.
+ */
+function valueLooksSecret(v: string): boolean {
+  if (v.length < 6 || PLACEHOLDER.test(v) || CJK.test(v) || WORD_PHRASE.test(v) || /[/\\]|^~/.test(v)) return false;
+  const letter = /[A-Za-z]/.test(v);
+  const digit = /[0-9]/.test(v);
+  return (letter && digit) || (/[a-z]/.test(v) && /[A-Z]/.test(v) && v.length >= 8) || charClasses(v) >= 3;
+}
+
+const EN_KEY =
+  '(?<![A-Za-z])(?:password|passwd|passphrase|pwd|client[_-]?secret|api[_-]?key|access[_-]?key|secret[_-]?key|access[_-]?token|auth[_-]?token|refresh[_-]?token|private[_-]?key)(?![A-Za-z])';
+const CN_KEY = '(?:支付密码|登录密码|密码|口令|密钥|私钥)';
+const VALUE = '["\'“]?([^\\s"\'”,;，；。、]{4,})';
+
+/**
+ * key: value pairs where the key names a secret. Strong separators flag any real value; weak
+ * ones ("password is X", "密码 X", "密码是X") only flag values that look like a secret, so
+ * "password manager: 1Password" or "密码管理器：Bitwarden" (key not directly followed by a
+ * separator) and descriptive Chinese text are not flagged.
  */
 function hasPasswordField(text: string): boolean {
-  const pattern =
-    /(?<![A-Za-z])(?:password|passwd|passphrase|pwd|client[_-]?secret|api[_-]?key|access[_-]?key|secret[_-]?key|access[_-]?token|auth[_-]?token|refresh[_-]?token|private[_-]?key)(?![A-Za-z])\s*["']?\s*[:=：]\s*["']?([^\s"',;，；]{4,})|(?:密码|口令|密钥|私钥|支付密码|登录密码)\s*(?:是|为|[:=：])\s*["'“]?([^\s"'”,;，；。]{4,})/gi;
-  for (const m of text.matchAll(pattern)) {
-    const value = (m[1] ?? m[2] ?? '').replace(/[.。]+$/, '');
-    if (value.length >= 4 && !PLACEHOLDER.test(value)) return true;
-  }
+  const strong = new RegExp(`(?:${EN_KEY}|${CN_KEY})\\s*["']?\\s*[:=：]\\s*${VALUE}`, 'giu');
+  const weak = new RegExp(`(?:${EN_KEY}(?:\\s+(?:is|was)\\s*[:=]?|\\s+)|${CN_KEY}\\s*(?:是|为|為|\\s)\\s*)${VALUE}`, 'giu');
+  const clean = (v: string) => v.replace(/[.。!！?？)）:：=]+$/, '');
+  for (const m of text.matchAll(strong)) if (valueAfterStrongSeparator(clean(m[1] ?? ''))) return true;
+  for (const m of text.matchAll(weak)) if (valueLooksSecret(clean(m[1] ?? ''))) return true;
   return false;
 }
 
@@ -95,14 +136,28 @@ function luhnValid(digits: string): boolean {
   return sum % 10 === 0;
 }
 
-/** Known issuer prefixes (Visa, Mastercard, Amex, Discover, JCB, Diners, UnionPay, Maestro). */
-function plausibleIssuer(d: string): boolean {
+/**
+ * Issuer prefixes that are distinctive enough to match without context: Visa (4), Mastercard
+ * (51–55, 2221–2720), Amex (34/37).
+ */
+function issuerWithoutContext(d: string): boolean {
   const n2 = Number(d.slice(0, 2));
   const n4 = Number(d.slice(0, 4));
   if (d[0] === '4') return d.length === 13 || d.length === 16 || d.length === 19;
   if (n2 >= 51 && n2 <= 55) return d.length === 16;
   if (n4 >= 2221 && n4 <= 2720) return d.length === 16;
   if (n2 === 34 || n2 === 37) return d.length === 15;
+  return false;
+}
+
+/**
+ * Prefixes shared with many ordinary ids (UnionPay 62/81, Discover 6011/644–65, JCB 35,
+ * Diners 30/36/38/39, Maestro 50/56–69). About 10% of random 16–19 digit numbers pass Luhn,
+ * so these count only next to a card word (卡号, 银行卡, card, visa, …).
+ */
+function issuerWithContext(d: string): boolean {
+  const n2 = Number(d.slice(0, 2));
+  const n4 = Number(d.slice(0, 4));
   if (d.startsWith('6011') || d.startsWith('65') || (n4 >= 6440 && n4 <= 6499)) return d.length >= 16;
   if (n4 >= 3528 && n4 <= 3589) return d.length >= 16;
   if (n2 === 36 || n2 === 38 || n2 === 39 || (n4 >= 3000 && n4 <= 3059)) return d.length >= 14;
@@ -111,21 +166,31 @@ function plausibleIssuer(d: string): boolean {
   return false;
 }
 
+const CARD_CONTEXT = /卡号|银行卡|信用卡|借记卡|储蓄卡|银联|卡片|\bcard\b|visa|master ?card|amex|american express|unionpay|union pay|\bjcb\b|discover|diners|maestro|\bcvv\b|\bcvc\b|有效期|expir/i;
+
 /**
- * Card numbers: 13–19 digits, contiguous or in groups split by single spaces/dashes,
- * not glued to other digits/letters, with a plausible issuer prefix and a valid Luhn checksum.
+ * Card numbers: 13–19 digits, contiguous or in groups split by single spaces, dashes or dots,
+ * not glued to other digits/letters, with a known issuer prefix and a valid Luhn checksum.
  */
 function hasCardNumber(text: string): boolean {
-  const pattern = /(?<![0-9A-Za-z])(?:\d[ -]?){12,18}\d(?![0-9A-Za-z])/g;
+  const pattern = /(?<![0-9A-Za-z.])(?:\d[ .-]?){12,18}\d(?![0-9A-Za-z]|\.\d)/g;
   for (const m of text.matchAll(pattern)) {
     const raw = m[0];
-    // Mixed separators or separators every 1-2 digits look like phone numbers / dates, not cards.
-    const groups = raw.split(/[ -]/);
+    // Separators every 1-2 digits or mixed separators look like phone numbers / dates, not cards.
+    const seps = new Set(raw.match(/[ .-]/g) ?? []);
+    if (seps.size > 1) continue;
+    const groups = raw.split(/[ .-]/);
     if (groups.length > 1 && groups.some((g) => g.length < 3)) continue;
-    const digits = raw.replace(/[ -]/g, '');
+    const digits = raw.replace(/[ .-]/g, '');
     if (digits.length < 13 || digits.length > 19) continue;
     if (/^(\d)\1+$/.test(digits)) continue;
-    if (plausibleIssuer(digits) && luhnValid(digits)) return true;
+    if (!luhnValid(digits)) continue;
+    if (issuerWithoutContext(digits)) return true;
+    if (issuerWithContext(digits)) {
+      const at = m.index ?? 0;
+      const around = text.slice(Math.max(0, at - 24), at) + ' ' + text.slice(at + raw.length, at + raw.length + 24);
+      if (CARD_CONTEXT.test(around)) return true;
+    }
   }
   return false;
 }
@@ -135,9 +200,10 @@ const CN_CHECK = '10X98765432';
 
 /** GB 11643-1999 18-digit resident ID: region + valid birth date + sequence + mod 11-2 checksum. */
 function hasCnIdNumber(text: string): boolean {
-  const pattern = /(?<![0-9A-Za-z])([1-9]\d{5})((?:18|19|20)\d{2})(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])(\d{3})([0-9Xx])(?![0-9A-Za-z])/g;
+  // Contiguous, or written 6 + 8 + 4 with single spaces or dashes ("110101 19900307 7766").
+  const pattern = /(?<![0-9A-Za-z])([1-9]\d{5})[ -]?((?:18|19|20)\d{2})(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])[ -]?(\d{3})([0-9Xx])(?![0-9A-Za-z])/g;
   for (const m of text.matchAll(pattern)) {
-    const id = m[0].toUpperCase();
+    const id = m[0].replace(/[ -]/g, '').toUpperCase();
     const y = Number(m[2]);
     const mo = Number(m[3]);
     const d = Number(m[4]);

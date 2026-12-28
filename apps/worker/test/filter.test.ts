@@ -67,3 +67,45 @@ describe('sensitive filter: avoids false positives', () => {
     });
   }
 });
+
+describe('sensitive filter: review M2 gaps are closed', () => {
+  const caught: [string, string][] = [
+    ['password_field', 'my github password is Hunter2Secret!'],
+    ['password_field', 'the wifi password was Tr0ub4dor'],
+    ['password_field', '邮箱密码 Hunter2Secret'],
+    ['password_field', '密码是abc12345'],
+    ['credit_card', '卡号 ４１１１ １１１１ １１１１ １１１１'],
+    ['credit_card', 'card 4111.1111.1111.1111'],
+    ['openai_key', 'sk-\u200bproj-AbCdEfGhIjKlMnOpQrStUvWxYz012345'],
+    ['github_token', 'ghp_abcdefghij\u2060klmnopqrstuvwxyz0123456789'],
+    ['cn_id', '身份证 110101 19900307 7766'],
+    ['cn_id', '身份证 110101-19900307-7766'],
+    ['cn_id', '身份证 １１０１０１１９９００３０７７７６６'],
+    ['credit_card', '银行卡号 6200000000000005'],
+  ];
+  for (const [kind, text] of caught) {
+    it(`${kind}: ${JSON.stringify(text).slice(0, 48)}`, () => {
+      expect(kinds(text)).toContain(kind);
+    });
+  }
+
+  const clean = [
+    '登录密码是用户自己设置的，存在1Password里',
+    '会议口令为本周例会',
+    '部署约定：api_key: 存放在环境变量里',
+    'password: managed-by-bitwarden',
+    '快递单号 6200000000000005',
+    '订单号 6200000000000005 已发货',
+    'Order 6011000000000004 shipped', // Discover-shaped, no card word
+    'Uses a password manager: 1Password',
+    'run pwd /home/user/project to check',
+    'The password policy requires rotation',
+    'version 1.2.3.4 and 10.0.0.1',
+    'IPv4 192.168.100.200',
+  ];
+  for (const text of clean) {
+    it(`clean: ${text}`, () => {
+      expect(scanSensitive(text)).toEqual([]);
+    });
+  }
+});

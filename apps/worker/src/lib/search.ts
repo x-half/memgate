@@ -42,6 +42,8 @@ export function planSearch(query: string): SearchPlan {
   // Split on whitespace and on punctuation that cannot be part of a meaningful term.
   const raw = query
     .normalize('NFKC')
+    // eslint-disable-next-line no-control-regex
+    .replace(/[\u0000-\u001F\u007F]/g, ' ')
     .split(/[\s,，;；、。!！?？()（）[\]【】{}"'“”‘’<>《》|]+/u)
     .map((t) => t.trim())
     .filter(Boolean);
