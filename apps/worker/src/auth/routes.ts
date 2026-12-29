@@ -3,11 +3,13 @@ import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { randomBase62, timingSafeEqual } from '../lib/crypto';
 import { ipKey } from '../lib/ratelimit';
 import { LoginStateRepo, SessionRepo, UserRepo, rateLimitHit } from '../repo';
+import { reviewRoutes } from './review';
 import { clearSessionCookie, isLocal, loadSession, safeNext, setSessionCookie, type AppEnv } from './session';
 
 const STATE_COOKIE = 'mg_gh_state';
 
 export const authRoutes = new Hono<AppEnv>();
+authRoutes.route('/', reviewRoutes);
 
 export const githubConfigured = (env: AppEnv['Bindings']) => Boolean(env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET);
 /** Dev login needs DEV_LOGIN=1 AND a loopback PUBLIC_URL, so it is inert on any deployed host. */

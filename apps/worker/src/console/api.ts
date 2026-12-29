@@ -5,6 +5,7 @@
  */
 import { Hono } from 'hono';
 import { devLoginEnabled, githubConfigured } from '../auth/routes';
+import { reviewLoginEnabled } from '../auth/review';
 import { clearSessionCookie, csrfRefusal, loadSession, type AppEnv } from '../auth/session';
 import { LIMITS } from '../lib/limits';
 import { MEMORY_ID_RE, TOPIC_RE } from '../lib/validation';
@@ -20,7 +21,7 @@ api.use('*', async (c, next) => {
   c.header('X-Content-Type-Options', 'nosniff');
 });
 
-api.get('/config', (c) =>
+api.get('/config', async (c) =>
   c.json({
     version: SERVER_INFO.version,
     publicUrl: c.env.PUBLIC_URL,
@@ -28,6 +29,7 @@ api.get('/config', (c) =>
     repoUrl: c.env.REPO_URL ?? 'https://github.com/x-half/memgate',
     github: githubConfigured(c.env),
     devLogin: devLoginEnabled(c.env),
+    reviewLogin: await reviewLoginEnabled(c.env),
   }),
 );
 

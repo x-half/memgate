@@ -85,6 +85,8 @@ export interface Config {
   repoUrl: string;
   github: boolean;
   devLogin: boolean;
+  /** App-review sign-in (email + password) is configured on this deployment. */
+  reviewLogin?: boolean;
 }
 export interface User {
   id: string;

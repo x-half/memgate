@@ -1,0 +1,22 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json",
+  "mcpServers": {
+    "memgate": {
+      "type": "streamable-http",
+      "url": "https://mem.halfxai.com/mcp",
+      "extensions": {
+        "com.openai": {
+          "auth": {
+            "type": "oauth",
+            "authorizationUrl": "https://mem.halfxai.com/authorize",
+            "tokenUrl": "https://mem.halfxai.com/token",
+            "registrationUrl": "https://mem.halfxai.com/register",
+            "client": {
+              "mode": "dcr"
+            }
+          }
+        }
+      }
+    }
+  }
+}

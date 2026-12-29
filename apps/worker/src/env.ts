@@ -15,6 +15,11 @@ export interface Env {
   SETUP_NONCE?: string;
   /** Set to "1" ONLY in local development to enable /auth/dev. Never in production. */
   DEV_LOGIN?: string;
+  /**
+   * App-review sign-in password (>= 16 chars). Unset (and no cfg:review_password_sha256 in KV) =
+   * /auth/review disabled. See auth/review.ts.
+   */
+  REVIEW_PASSWORD?: string;
   /** Optional link shown on the site. */
   REPO_URL?: string;
   /**

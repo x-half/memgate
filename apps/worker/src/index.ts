@@ -16,6 +16,7 @@ import { loadSession, type AppEnv } from './auth/session';
 import { cliRoutes } from './cli/routes';
 import { api } from './console/api';
 import { pickLang, renderConsent, renderConsentError } from './console/consent';
+import { renderLegal, type LegalPage } from './console/legal';
 import type { AuthProps, Env } from './env';
 import { randomBase62, TOKEN_RE } from './lib/crypto';
 import { LIMITS } from './lib/limits';
@@ -172,6 +173,38 @@ function consentFailure(e: unknown, lang: 'zh' | 'en', nonce: string, url: URL):
   }
   throw e;
 }
+
+// Public policy pages (privacy, terms, support): server-rendered so they read without JavaScript.
+for (const page of ['privacy', 'terms', 'support'] as const satisfies readonly LegalPage[]) {
+  app.on(['GET', 'HEAD'], `/${page}`, (c) => {
+    const url = new URL(c.req.url);
+    // Policy pages default to English for clients that send no language (reviewers, crawlers).
+    const al = c.req.header('Accept-Language')?.trim() ?? '';
+    const lang = pickLang(url, getCookie(c, 'mg_lang'), /^zh\b/i.test(al) ? al : 'en');
+    const nonce = randomBase62(22);
+    const html = renderLegal(page, lang, c.env.PUBLIC_URL, nonce, langHref(url, lang));
+    return new Response(c.req.method === 'HEAD' ? null : html, {
+      headers: {
+        'Content-Type': 'text/html; charset=utf-8',
+        'Cache-Control': 'public, max-age=300',
+        Vary: 'Accept-Language, Cookie',
+        'Content-Security-Policy': `default-src 'none'; style-src 'nonce-${nonce}'; font-src 'self'; img-src 'self'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'`,
+        'X-Content-Type-Options': 'nosniff',
+        'Referrer-Policy': 'strict-origin-when-cross-origin',
+      },
+    });
+  });
+}
+
+/** Domain verification for the OpenAI plugin directory: the exact token as plain text, set in KV. */
+export const OPENAI_CHALLENGE_KEY = 'cfg:openai_apps_challenge';
+app.on(['GET', 'HEAD'], '/.well-known/openai-apps-challenge', async (c) => {
+  const token = (await c.env.OAUTH_KV.get(OPENAI_CHALLENGE_KEY))?.trim();
+  if (!token) return c.text('Not found', 404);
+  return new Response(c.req.method === 'HEAD' ? null : token, {
+    headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' },
+  });
+});
 
 // Anything else: the SPA (static assets with SPA fallback).
 // Unknown discovery documents (openid-configuration, …) must 404, not fall through to the SPA:

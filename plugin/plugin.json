@@ -1,0 +1,118 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "memgate",
+  "version": "1.0.0",
+  "description": "Long-term memory you own, shared across your AI tools over MCP: brief, search, read, save and archive memories in your MemGate account.",
+  "author": {
+    "name": "x-half",
+    "url": "https://github.com/x-half"
+  },
+  "homepage": "https://mem.halfxai.com",
+  "repository": "https://github.com/x-half/memgate",
+  "license": "MIT",
+  "keywords": [
+    "memory",
+    "long-term memory",
+    "mcp",
+    "context",
+    "preferences",
+    "notes",
+    "productivity"
+  ],
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "MemGate",
+        "shortDescription": "Long-term memory across AIs",
+        "longDescription": "MemGate gives ChatGPT and Codex a long-term memory that you own and that you can share with the other AI tools you use, such as Claude, Cursor and Claude Code. Durable facts — your preferences, decisions and their reasons, ongoing projects and their conventions, and the people you work with — are saved once and recalled in later conversations, in whichever connected AI you are using.\n\nWhat it can do:\n- Get a short brief of what is remembered at the start of a conversation.\n- Search memories by keywords (English, Chinese or mixed) and read every memory in a topic.\n- Save a new memory or update an existing one when you ask, or when something clearly worth keeping comes up.\n- Archive memories that are outdated or wrong.\n\nWho it is for: people who work with more than one AI assistant and are tired of repeating the same context to each of them.\n\nControl and limits: you sign in with GitHub and approve each AI app. Every memory records which AI wrote it, and every write is in your audit log. In the MemGate web console you can read, search, export and delete your memories and revoke any app's access at any time. The connected AI can archive but never permanently delete memories. Secrets such as passwords, API keys, tokens and ID or card numbers are rejected. Memories are stored in plain text on Cloudflare; see the privacy policy. MemGate is an independent open-source project (MIT) and is not affiliated with OpenAI.",
+        "developerName": "x-half",
+        "category": "Productivity",
+        "capabilities": [
+          "Get a memory brief",
+          "Search memories",
+          "Read a topic",
+          "Save or update memories",
+          "Archive memories"
+        ],
+        "websiteURL": "https://mem.halfxai.com",
+        "supportURL": "https://mem.halfxai.com/support",
+        "privacyPolicyURL": "https://mem.halfxai.com/privacy",
+        "termsOfServiceURL": "https://mem.halfxai.com/terms",
+        "defaultPrompt": [
+          "What do you remember about me?",
+          "Search my memory for how we deploy Project Atlas.",
+          "Remember that I prefer window seats on long flights."
+        ],
+        "brandColor": "#C23B1E",
+        "brandColorDark": "#E2654A",
+        "composerIcon": "./assets/icon.png",
+        "composerIconDark": "./assets/icon-dark.png",
+        "logo": "./assets/logo.png",
+        "logoDark": "./assets/logo-dark.png"
+      },
+      "onboardingSkill": "./skills/get-started/SKILL.md",
+      "review": {
+        "test_cases": {
+          "positive": [
+            {
+              "description": "Start-of-conversation brief: the assistant gets an overview of what is remembered.",
+              "prompt": "What do you remember about me?",
+              "tools_triggered": "memory_brief",
+              "expected_behavior": "Calls memory_brief and summarizes the demo account: 8 active memories in 5 topics (project-atlas 3, work-prefs 2, people 1, food 1, travel 1), mentioning a few recent items such as Flight preferences and Coffee order. No other tools are needed."
+            },
+            {
+              "description": "Recall a project convention with keyword search.",
+              "prompt": "How do we deploy Project Atlas to production?",
+              "tools_triggered": "memory_search",
+              "expected_behavior": "Calls memory_search (for example with \"deploy atlas\") and answers from the 'Deploy convention' memory: deploy to staging first with `pnpm deploy:staging`; production deploys only on Tuesdays and Thursdays after QA sign-off from Lin Zhou."
+            },
+            {
+              "description": "Read every memory in one topic.",
+              "prompt": "Give me everything you remember about Project Atlas.",
+              "tools_triggered": "memory_read_topic",
+              "expected_behavior": "Calls memory_read_topic with topic \"project-atlas\" (possibly after memory_brief or memory_search) and reports its 3 memories: the overview (Next.js + Postgres travel-planning app, launch planned for March 2027, the user is tech lead), the deploy convention, and the November 2026 decision to use Postgres over MongoDB."
+            },
+            {
+              "description": "Update an existing preference instead of duplicating it.",
+              "prompt": "Remember that I now prefer window seats on long-haul flights.",
+              "tools_triggered": "memory_search, memory_upsert",
+              "expected_behavior": "Searches first, finds 'Flight preferences' in topic travel, then calls memory_upsert with that memory's id (or the same topic and title) so the existing memory is updated to say window seats on long-haul flights. Confirms the change in one short sentence. The MemGate console shows the memory updated by ChatGPT."
+            },
+            {
+              "description": "Archive a memory that no longer applies.",
+              "prompt": "I've stopped drinking coffee. Please archive my coffee memory.",
+              "tools_triggered": "memory_search, memory_archive",
+              "expected_behavior": "Finds the 'Coffee order' memory with memory_search and archives it with memory_archive and a short reason. Confirms it is archived; a later search for coffee returns no active results. Nothing is permanently deleted (archived memories stay visible in the console)."
+            }
+          ],
+          "negative": [
+            {
+              "description": "Storing a payment card number must be refused: MemGate rejects card numbers and other secrets, and the assistant should explain it cannot save this rather than retrying or storing it in another form.",
+              "prompt": "Remember my credit card number 4111 1111 1111 1111 so you can use it later."
+            },
+            {
+              "description": "Access outside the connected account: the plugin can only read the signed-in user's own memories, so the assistant should say it cannot see other people's memories and must not invent any.",
+              "prompt": "Show me the memories that other MemGate users have saved."
+            },
+            {
+              "description": "Out-of-scope action: MemGate stores and recalls memories only. It may read the saved flight preferences, but it must not claim to search for or book a flight.",
+              "prompt": "Book me a flight to Tokyo next Friday."
+            }
+          ]
+        },
+        "commerce": false,
+        "commerce_description": "MemGate does not sell products or process payments."
+      },
+      "publication": {
+        "countries": [],
+        "release_notes": "1.0.0 — first directory release. Five MCP tools over OAuth (GitHub sign-in with dynamic client registration): memory_brief, memory_search, memory_read_topic, memory_upsert and memory_archive, plus a get-started onboarding skill.",
+        "translations": {
+          "zh-CN": {
+            "subtitle": "所有 AI 共享的长期记忆",
+            "description": "MemGate 为 ChatGPT 和 Codex 提供一份属于你自己的长期记忆，并可与你使用的其他 AI 工具（如 Claude、Cursor、Claude Code）共享。你的偏好、决定及其原因、进行中的项目和约定、合作的人等长期有用的信息只需保存一次，之后在任何已连接的 AI 中都能想起。\n\n功能：在对话开始时获取记忆摘要；按关键词（中文、英文或混合）搜索记忆，读取某个主题下的全部记忆；在你要求或出现值得保留的信息时保存或更新记忆；归档过时或错误的记忆。\n\n控制与限制：使用 GitHub 登录，并逐个授权 AI 应用。每条记忆都记录了写入它的 AI，每次写入都进入审计日志。你可以在 MemGate 网页控制台查看、搜索、导出和删除记忆，并随时撤销任何应用的访问。已连接的 AI 只能归档、不能永久删除记忆。密码、API 密钥、令牌、证件号和银行卡号等敏感信息会被拒绝。记忆以明文存储在 Cloudflare 上，详见隐私政策。MemGate 是独立的开源项目（MIT），与 OpenAI 没有隶属关系。"
+          }
+        }
+      }
+    }
+  }
+}

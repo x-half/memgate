@@ -61,7 +61,7 @@ const check = svg('<path d="M20 6 9 17l-5-5"/>', '#2D6A3E');
 const cross = svg('<path d="M18 6 6 18M6 6l12 12"/>', '#6B675F');
 const warn = svg('<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4M12 17h.01"/>', '#7A4A0C');
 
-const STYLE = `
+export const STYLE = `
 @font-face{font-family:"IBM Plex Sans";font-weight:400;font-display:swap;src:url(/fonts/ibm-plex-sans-latin-400-normal.woff2) format("woff2");unicode-range:U+0000-00FF,U+2000-201B,U+201E-2025,U+2027-206F,U+20AC,U+2122}
 @font-face{font-family:"IBM Plex Sans";font-weight:500;font-display:swap;src:url(/fonts/ibm-plex-sans-latin-500-normal.woff2) format("woff2");unicode-range:U+0000-00FF,U+2000-201B,U+201E-2025,U+2027-206F,U+20AC,U+2122}
 @font-face{font-family:"IBM Plex Sans";font-weight:600;font-display:swap;src:url(/fonts/ibm-plex-sans-latin-600-normal.woff2) format("woff2");unicode-range:U+0000-00FF,U+2000-201B,U+201E-2025,U+2027-206F,U+20AC,U+2122}

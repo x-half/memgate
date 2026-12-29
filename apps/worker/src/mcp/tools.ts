@@ -44,7 +44,7 @@ export const TOOLS = [
       "Get a compact snapshot (≤ ~500 characters) of the user's long-term memory: active topics with item counts, and the 5 most recently updated memories. " +
       'Call this once at the start of every conversation or coding session, before your first answer, so you know what is already remembered. No arguments needed.',
     inputSchema: { type: 'object', properties: { agent: { ...agentProp, description: 'Optional for reads: your product name.' } }, additionalProperties: false },
-    annotations: { readOnlyHint: true, openWorldHint: false },
+    annotations: { title: 'Memory brief', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   },
   {
     name: 'memory_search',
@@ -66,7 +66,7 @@ export const TOOLS = [
       required: ['query'],
       additionalProperties: false,
     },
-    annotations: { readOnlyHint: true, openWorldHint: false },
+    annotations: { title: 'Search memory', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   },
   {
     name: 'memory_read_topic',
@@ -80,7 +80,7 @@ export const TOOLS = [
       required: ['topic'],
       additionalProperties: false,
     },
-    annotations: { readOnlyHint: true, openWorldHint: false },
+    annotations: { title: 'Read a topic', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   },
   {
     name: 'memory_upsert',
@@ -90,6 +90,7 @@ export const TOOLS = [
       'Store only what will still matter in future conversations: stable preferences, decisions and their reasons, ongoing projects and their conventions, important people and context, or something the user explicitly asks you to remember. ' +
       'Do NOT store secrets, passwords, API keys, tokens, ID or card numbers (they are rejected), one-off task details, small talk, or anything the user asked you not to keep. ' +
       'To change a memory, pass its id from memory_search or memory_read_topic. Without id, an active memory with the same topic and title is updated; otherwise a new one is created. ' +
+      'An update replaces that memory\'s previous title, content and tags (the write is recorded in the user\'s audit log). ' +
       'Keep one subject per memory; write content as clear, self-contained statements another AI can understand later, in the user\'s language. ' +
       'Always pass agent with your product name (e.g. "Claude"); it is recorded as the memory\'s source. Afterwards tell the user briefly what you saved.',
     inputSchema: {
@@ -111,7 +112,7 @@ export const TOOLS = [
       required: ['topic', 'title', 'content'],
       additionalProperties: false,
     },
-    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    annotations: { title: 'Save memory', readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
   },
   {
     name: 'memory_archive',
@@ -130,7 +131,7 @@ export const TOOLS = [
       required: ['id'],
       additionalProperties: false,
     },
-    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+    annotations: { title: 'Archive memory', readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
   },
 ] as const;
 
