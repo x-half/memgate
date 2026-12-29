@@ -53,11 +53,29 @@ for (const [path, type] of [
 // ---------------------------------------------------------------------------
 // OAuth consent (the authorize endpoint is ours; the provider validates everything)
 
-function consentHeaders(nonce: string, extra?: Headers) {
+/**
+ * CSP source for the client's redirect target. Chrome applies form-action to the redirect that
+ * follows the consent POST, so the client's callback (http://127.0.0.1:<port> for Codex and other
+ * local apps, https://claude.ai/…, cursor://…) has to be allowed or "Allow" silently does nothing.
+ */
+export function redirectFormSource(redirectUri: string | undefined): string {
+  if (!redirectUri) return '';
+  try {
+    const u = new URL(redirectUri);
+    if (u.protocol === 'http:' || u.protocol === 'https:') return u.origin;
+    return /^[a-z][a-z0-9+.-]*:$/i.test(u.protocol) ? u.protocol : '';
+  } catch {
+    return '';
+  }
+}
+
+function consentHeaders(nonce: string, extra?: Headers, redirectUri?: string) {
   const h = new Headers(extra);
   h.set('Content-Type', 'text/html; charset=utf-8');
   h.set('Cache-Control', 'no-store');
-  h.set('Content-Security-Policy', `default-src 'none'; style-src 'nonce-${nonce}'; font-src 'self'; img-src 'self' https://avatars.githubusercontent.com; form-action 'self'; frame-ancestors 'none'; base-uri 'none'`);
+  const target = redirectFormSource(redirectUri);
+  const formAction = target ? `'self' ${target}` : "'self'";
+  h.set('Content-Security-Policy', `default-src 'none'; style-src 'nonce-${nonce}'; font-src 'self'; img-src 'self' https://avatars.githubusercontent.com; form-action ${formAction}; frame-ancestors 'none'; base-uri 'none'`);
   h.set('X-Frame-Options', 'DENY');
   h.set('Referrer-Policy', 'no-referrer');
   h.set('X-Content-Type-Options', 'nosniff');
@@ -90,7 +108,7 @@ app.get('/authorize', async (c) => {
     const details = await oauth.describeConsent(authReq);
     const consent = await oauth.beginConsent(authReq);
     const html = renderConsent({ lang, details, handle: consent.handle, user: session.user, nonce, langHref: langHref(url, lang) });
-    return new Response(html, { headers: consentHeaders(nonce, consent.headers) });
+    return new Response(html, { headers: consentHeaders(nonce, consent.headers, authReq.redirectUri) });
   } catch (e) {
     return consentFailure(e, lang, nonce, url);
   }

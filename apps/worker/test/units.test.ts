@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { redirectFormSource } from '../src/index';
 import { generateAgentToken, hashToken, randomBase62, TOKEN_RE } from '../src/lib/crypto';
 import { escapeLike, excerpt, planSearch, quoteFtsTerm } from '../src/lib/search';
 import { archiveInput, searchInput, upsertInput } from '../src/lib/validation';
@@ -127,5 +128,17 @@ describe('consent page (v3 design)', async () => {
     expect(html).not.toMatch(/#0071E3/i);
     expect(html).toContain('#C23B1E');
     expect(html).toContain('url(/fonts/ibm-plex-sans-latin-400-normal.woff2)');
+  });
+});
+
+describe('redirectFormSource', () => {
+  it('allows the exact callback origin or custom scheme', () => {
+    expect(redirectFormSource('http://127.0.0.1:61543/callback')).toBe('http://127.0.0.1:61543');
+    expect(redirectFormSource('https://claude.ai/api/mcp/auth_callback')).toBe('https://claude.ai');
+    expect(redirectFormSource('cursor://anysphere.cursor-retrieval/oauth/callback')).toBe('cursor:');
+  });
+  it('drops anything unparseable', () => {
+    expect(redirectFormSource(undefined)).toBe('');
+    expect(redirectFormSource('not a url')).toBe('');
   });
 });

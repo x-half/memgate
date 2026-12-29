@@ -370,6 +370,8 @@ describe('OAuth token rows', () => {
     const q = new URLSearchParams({ response_type: 'code', client_id: clientId, redirect_uri: REDIRECT, scope: 'memory', state: 's', code_challenge: challenge, code_challenge_method: 'S256', resource: `${BASE}/mcp` });
     const page = await fetchW(`/authorize?${q}`, { headers: { Cookie: l.cookie }, redirect: 'manual' });
     expect(page.status).toBe(200);
+    // Chrome applies form-action to the post-consent redirect: the client's callback must be allowed.
+    expect(page.headers.get('Content-Security-Policy')).toContain("form-action 'self' https://claude.ai;");
     const handle = /name="handle" value="([^"]+)"/.exec(await page.text())![1]!;
     const cookies = page.headers.getSetCookie().map((c) => c.split(';')[0]);
     const post = await fetchW('/authorize', {
