@@ -16,9 +16,26 @@ MemGate (${publicUrl}) is the user's long-term memory, shared by every AI they u
 (Claude, ChatGPT, Cursor, Claude Code, Codex, …) over MCP. One token works for all of them;
 each memory records which AI wrote it. Talk to the user in their language.
 
-## 1. Connect: one command (agents that can run shell commands)
+## 0. First: where are you running?
 
-If you can run commands in a terminal on the user's computer, this is the whole setup:
+Pick the connection by where your shell actually is, not by whether you can run commands:
+
+- **A temporary cloud sandbox** (ChatGPT, Claude.ai, Muse, Codex cloud, Gemini web, any hosted
+  agent whose container is reset between chats or scheduled runs): do **not** run
+  \`memgate-cli login\` or \`setup\`. The sign-in is saved inside that container and is gone the
+  next time it is recreated (a scheduled task a few hours later will find it signed out), and
+  every new login leaves another token behind. Use a connector instead (section 2, "Chat AIs"):
+  the platform keeps the OAuth sign-in and refreshes it itself. If your platform has no
+  connector support, tell the user so; do not ask them for a token to paste into the chat.
+  Signs you are in one: the user talks to you in a web or mobile chat app, your hostname looks
+  like a container id (e.g. \`32eef8d25b32\`), \`/.dockerenv\` exists, or you have no access to the
+  user's own files and apps.
+- **The user's own computer** (Claude Code, Cursor, Codex CLI, Gemini CLI, Windsurf in their
+  terminal or editor, or an SSH session on a server they own): use section 1.
+
+## 1. Connect: one command (agents on the user's own computer)
+
+If you run commands in a terminal on the user's own computer, this is the whole setup:
 
 \`\`\`sh
 npx -y memgate-cli setup --yes${urlFlag}
@@ -48,7 +65,8 @@ Add the remote server and let the client run the browser sign-in:
 - Codex: \`codex mcp add memgate --url ${mcp}\`, then \`codex mcp login memgate\`.
 - Cursor: add \`"memgate": { "url": "${mcp}" }\` to \`mcpServers\` in \`~/.cursor/mcp.json\`, then sign in from Cursor's MCP settings.
 
-### Chat AIs (Claude.ai, ChatGPT)
+### Chat AIs and hosted agents (Claude.ai, ChatGPT, Muse, …)
+This is also the right path for any agent in a temporary cloud sandbox (see section 0).
 The user adds a custom connector with the URL \`${mcp}\` and signs in (OAuth; no token needed):
 Claude.ai: Settings → Connectors → Add custom connector.
 ChatGPT: Settings → Apps & Connectors → Advanced → Developer mode → Create.

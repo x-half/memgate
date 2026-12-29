@@ -7,6 +7,7 @@
 import { spawn } from 'node:child_process';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { createServer, type Server } from 'node:http';
+import { existsSync } from 'node:fs';
 import { hostname, release, userInfo } from 'node:os';
 import type { AddressInfo } from 'node:net';
 import { VERSION } from './config.js';
@@ -72,6 +73,22 @@ export function isHeadless(env: Record<string, string | undefined> = process.env
     if (!wsl && !env.DISPLAY && !env.WAYLAND_DISPLAY) return true;
   }
   return false;
+}
+
+/**
+ * True when this looks like a throwaway container (hosted AI sandboxes, CI runners): a sign-in
+ * saved here is likely gone when the container is recreated. Only used to print a warning.
+ */
+export function isLikelyEphemeral(
+  env: Record<string, string | undefined> = process.env,
+  exists: (p: string) => boolean = existsSync,
+  host: string = hostname(),
+): boolean {
+  if (env.MEMGATE_NO_SANDBOX_WARNING) return false;
+  if (env.REMOTE_CONTAINERS || env.CODESPACES || env.DEVCONTAINER) return false; // the user's own dev container
+  if (env.KUBERNETES_SERVICE_HOST) return true;
+  if (exists('/.dockerenv') || exists('/run/.containerenv')) return true;
+  return /^[0-9a-f]{12}$/.test(host);
 }
 
 /** Opens the system browser without a shell (no quoting issues with & in URLs). */

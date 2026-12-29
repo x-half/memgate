@@ -5,7 +5,7 @@ import { resolveAuth } from './auth.js';
 import { VERSION, type CommandOptions } from './config.js';
 import { credentialsPath, findCredential, readCredentials, removeCredential, saveCredential, type StoredCredential } from './credentials.js';
 import { detectLang, M, type Messages } from './i18n.js';
-import { isHeadless, LoginError, loginDevice, loginLoopback, openBrowser, type LoginIO, type TokenResponse } from './login.js';
+import { isHeadless, isLikelyEphemeral, LoginError, loginDevice, loginLoopback, openBrowser, type LoginIO, type TokenResponse } from './login.js';
 import { defaultCtx, detectClients, NEEDS_RESTART, type Plan, type SetupCtx } from './setup.js';
 import { DEFAULT_URL } from './config.js';
 
@@ -111,6 +111,10 @@ export async function login(opts: CommandOptions, rt: Runtime): Promise<StoredCr
   saveCredential(cred, rt.credPath);
   rt.out('');
   rt.out(t.loggedIn(who(tok.account?.login), tok.token_name, tilde(rt.credPath)));
+  if (isLikelyEphemeral()) {
+    rt.out('');
+    rt.out(t.sandboxWarn(cred.mcp_url));
+  }
   // The token this computer used before is replaced: revoke it so tokens do not pile up.
   if (previous && previous.token !== cred.token) {
     await callBearer(rt, `${server}/cli/revoke`, previous.token, 'POST').catch(() => undefined);

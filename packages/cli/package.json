@@ -1,6 +1,6 @@
 {
   "name": "memgate-cli",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "One command to connect Claude Code, Cursor, Codex, Claude Desktop and other AI tools to your MemGate shared memory (browser sign-in, no token in config files), plus the local stdio MCP bridge.",
   "keywords": [
     "mcp",

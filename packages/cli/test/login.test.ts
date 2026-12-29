@@ -165,3 +165,19 @@ describe('device name', () => {
     expect(defaultDeviceName('localhost', 'darwin', 'u')).toBe('Mac (u)');
   });
 });
+
+import { isLikelyEphemeral } from '../src/login.js';
+describe('isLikelyEphemeral', () => {
+  const none = () => false;
+  it('flags docker / podman / k8s / container-id hostnames', () => {
+    expect(isLikelyEphemeral({}, (p) => p === '/.dockerenv', 'mac')).toBe(true);
+    expect(isLikelyEphemeral({}, (p) => p === '/run/.containerenv', 'mac')).toBe(true);
+    expect(isLikelyEphemeral({ KUBERNETES_SERVICE_HOST: '10.0.0.1' }, none, 'mac')).toBe(true);
+    expect(isLikelyEphemeral({}, none, '32eef8d25b32')).toBe(true);
+  });
+  it('stays quiet on normal machines, dev containers and when silenced', () => {
+    expect(isLikelyEphemeral({}, none, 'halfs-MacBook-Pro')).toBe(false);
+    expect(isLikelyEphemeral({ REMOTE_CONTAINERS: 'true' }, () => true, '32eef8d25b32')).toBe(false);
+    expect(isLikelyEphemeral({ MEMGATE_NO_SANDBOX_WARNING: '1' }, () => true, '32eef8d25b32')).toBe(false);
+  });
+});

@@ -58,8 +58,10 @@ export function buildAgentPrompt(opts: { origin: string; token?: string | null; 
       `请为你自己接入 MemGate（我的长期记忆，所有 AI 共用一份），然后按下面的规则使用它。完整说明：${origin}/agent.md（能联网就先读一遍）。`,
       '',
       '一、接入（首选：一条命令，不用令牌）',
-      `如果你能在我的电脑上运行终端命令，运行：npx -y memgate-cli setup --yes${origin === DEFAULT_ORIGIN ? '' : ` --url ${origin}`}`,
+      `如果你运行在我自己的电脑上（Claude Code、Cursor、Codex CLI 这类），运行：npx -y memgate-cli setup --yes${origin === DEFAULT_ORIGIN ? '' : ` --url ${origin}`}`,
       '它会打开我的浏览器，我点「授权」即可（SSH 或没有浏览器时，它会显示一个 8 位代码，告诉我去哪里输入）。然后它会给这台电脑上的 Claude Code、Cursor、Codex、Claude Desktop、Windsurf、Gemini CLI 接好 MemGate，配置里不写令牌。命令运行期间把它打印的链接或代码转告我；跑完后告诉我需要重启哪些应用。',
+      '',
+      `如果你运行在云端临时沙箱里（ChatGPT、Claude.ai、Muse 等网页 AI 或托管 Agent），不要运行 memgate-cli login / setup：登录状态存在临时容器里，容器重建后就没了。请提醒我在设置里添加连接器 ${mcp}（OAuth 登录，不用令牌）。`,
       '',
       `不能运行命令时，才手动配置（服务名 memgate；远程 MCP 地址 ${mcp}；请求头 Authorization: Bearer <令牌>）：`,
       real
@@ -79,8 +81,10 @@ export function buildAgentPrompt(opts: { origin: string; token?: string | null; 
     `Set yourself up with MemGate (my long-term memory, shared by every AI I use), then follow the rules below. Full guide: ${origin}/agent.md (read it first if you can browse).`,
     '',
     '1) Connect (preferred: one command, no token)',
-    `If you can run terminal commands on my computer, run: npx -y memgate-cli setup --yes${origin === DEFAULT_ORIGIN ? '' : ` --url ${origin}`}`,
+    `If you run on my own computer (Claude Code, Cursor, Codex CLI and the like), run: npx -y memgate-cli setup --yes${origin === DEFAULT_ORIGIN ? '' : ` --url ${origin}`}`,
     'It opens my browser and I click Authorize (over SSH or without a browser it shows an 8-character code and where to enter it). It then connects Claude Code, Cursor, Codex, Claude Desktop, Windsurf and Gemini CLI on this computer, with no token in any config file. Relay the link or code it prints while it runs; afterwards tell me which apps to restart.',
+    '',
+    `If you run in a temporary cloud sandbox (ChatGPT, Claude.ai, Muse or another hosted agent), do not run memgate-cli login / setup: the sign-in lives in the container and is lost when it is recreated. Remind me to add the connector ${mcp} in settings instead (OAuth, no token).`,
     '',
     `Only if you cannot run commands, configure by hand (server name memgate; remote MCP URL ${mcp}; header Authorization: Bearer <token>):`,
     real
@@ -101,7 +105,7 @@ export function buildAgentPrompt(opts: { origin: string; token?: string | null; 
 export function buildShortPrompt(opts: { origin: string; token?: string | null; lang: 'zh' | 'en' }): string {
   const flag = opts.origin === DEFAULT_ORIGIN ? '' : ` --url ${opts.origin}`;
   if (opts.lang === 'zh') {
-    return `在我电脑的终端运行 npx -y memgate-cli setup --yes${flag} 接入 MemGate（会打开浏览器，我点「授权」即可），然后读取 ${opts.origin}/agent.md 并遵守里面的使用规则。`;
+    return `读取 ${opts.origin}/agent.md，按里面的说明接入 MemGate 并遵守使用规则。在我自己的电脑上就运行 npx -y memgate-cli setup --yes${flag}（会打开浏览器，我点「授权」即可）；如果你在云端临时沙箱里（ChatGPT、Claude.ai 等），别用命令行登录，提醒我添加连接器。`;
   }
-  return `Run npx -y memgate-cli setup --yes${flag} in a terminal on my computer to connect MemGate (it opens my browser; I click Authorize), then read ${opts.origin}/agent.md and follow its rules.`;
+  return `Read ${opts.origin}/agent.md, connect MemGate as it says and follow its rules. On my own computer run npx -y memgate-cli setup --yes${flag} (it opens my browser; I click Authorize); in a temporary cloud sandbox (ChatGPT, Claude.ai, …) don't sign in from the command line, remind me to add the connector instead.`;
 }
