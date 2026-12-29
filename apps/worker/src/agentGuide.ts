@@ -69,7 +69,8 @@ Add the remote server and let the client run the browser sign-in:
 This is also the right path for any agent in a temporary cloud sandbox (see section 0).
 The user adds a custom connector with the URL \`${mcp}\` and signs in (OAuth; no token needed):
 Claude.ai: Settings → Connectors → Add custom connector.
-ChatGPT: Settings → Apps & Connectors → Advanced → Developer mode → Create.
+ChatGPT (web only, not the mobile app): open chatgpt.com/plugins → + → Add custom MCP server,
+Server URL as above, authentication OAuth, then Create. (No developer mode switch any more.)
 If you cannot see tools named \`memory_*\`, remind the user to add the connector first.
 
 ### Fallback: a token pasted into the config

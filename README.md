@@ -157,7 +157,7 @@ http_headers = { Authorization = "Bearer mg_sk_..." }
 
 **Claude.ai 自定义连接器**：Settings → Connectors → Add custom connector，填入 `https://memgate.example.workers.dev/mcp`，按提示登录 MemGate 并在同意页点「允许访问」。授权会出现在控制台「访问令牌」列表中，可随时撤销。
 
-**ChatGPT 连接器**：在 ChatGPT 的连接器 / 开发者模式设置中新建连接器，MCP 服务器地址填 `https://memgate.example.workers.dev/mcp`，认证方式选 OAuth，随后同样完成登录与授权。（具体菜单名称随 ChatGPT 版本变化。）
+**ChatGPT 连接器**（只能在网页版添加，手机 App 不行）：打开 chatgpt.com/plugins → 点 + → Add custom MCP server，MCP 服务器地址填 `https://memgate.example.workers.dev/mcp`，认证方式选 OAuth，随后同样完成登录与授权。（具体菜单名称随 ChatGPT 版本变化。）
 
 **memgate-cli**（任何支持 stdio 的 MCP 客户端）
 

@@ -363,7 +363,7 @@ export function ConnectGuide({ url, token, compact, filled, onCopied, initial }:
   ];
   let body: ReactNode;
   if (tab === 'claude-ai' || tab === 'chatgpt') {
-    const steps = tab === 'claude-ai' ? ['Settings', 'Connectors', 'Add custom connector'] : ['Settings', 'Apps & Connectors', 'Advanced', 'Developer mode', 'Create'];
+    const steps = tab === 'claude-ai' ? ['Settings', 'Connectors', 'Add custom connector'] : ['chatgpt.com/plugins', '+', 'Add custom MCP server', 'OAuth', 'Create'];
     body = (
       <div className="space-y-3">
         <p className="text-[14px] leading-[1.7] text-ink-2">{t.connect.oauthHint}</p>

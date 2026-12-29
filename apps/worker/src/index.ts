@@ -156,6 +156,9 @@ function consentFailure(e: unknown, lang: 'zh' | 'en', nonce: string, url: URL):
 }
 
 // Anything else: the SPA (static assets with SPA fallback).
+// Unknown discovery documents (openid-configuration, …) must 404, not fall through to the SPA:
+// OAuth clients that probe them treat an HTML 200 as a broken server.
+app.all('/.well-known/*', (c) => c.json({ error: 'not_found' }, 404));
 app.all('*', (c) => c.env.ASSETS.fetch(c.req.raw));
 
 app.onError((err, c) => {
